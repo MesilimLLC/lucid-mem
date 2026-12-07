@@ -115,10 +115,9 @@ export function clipEntry(line, cap = FLOOR_ENTRY_CAP) {
 // always kept, clipped when they would not fit, so a section never
 // renders empty but also never exceeds the budget by more than the
 // floor cap allows.
-export function pickWithinBudget(arr, maxCount, budget, usage, isNoise, signal = null) {
+export function pickWithinBudget(arr, maxCount, budget, usage, isNoise, signal = null, now = Date.now()) {
   // One clock reading for the whole pass: per-entry Date.now() calls put
   // equal-score entries a millisecond apart, so ties broke by timing.
-  const now = Date.now();
   const ranked = arr
     .map((line, i) => ({ line, i, s: scoreEntry(line, usage, isNoise, now, signal) }))
     .sort((a, b) => b.s - a.s || b.i - a.i);

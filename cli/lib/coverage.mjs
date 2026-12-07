@@ -28,7 +28,7 @@ const FILE_REFS =
 // of code, not a user statement.
 const isCodey = (t) =>
   (t.match(/[{}();]|\/\/|=>|={2,}|[+-]{3,}/g) || []).length >= 4;
-const isDump = (t) =>
+export const isDump = (t) =>
   DUMP.test(t) ||
   heavyMarkup(t) ||
   isCodey(t) ||
@@ -36,8 +36,8 @@ const isDump = (t) =>
   /(\d+ (files?|tests?) (passed|failed))|passed \(\d+\)|RUN v\d|✓/.test(t) ||
   /^(the user (is|asked|wants)|we (need|should|can|must|will)\b)/i.test(t) ||
   (t.match(FILE_REFS) || []).length >= 3;
-const flagged = (t) => STRONG.test(t) || (t.length < 200 && WEAK.test(t));
-const isDurable = (t) => !isDump(t) && flagged(t);
+export const flagged = (t) => STRONG.test(t) || (t.length < 200 && WEAK.test(t));
+export const isDurable = (t) => !isDump(t) && flagged(t);
 // Unflagged-but-plausible: what the heuristic silently drops. A bounded
 // sample of this goes to the judge so the heuristic's false-negative
 // rate is measured instead of assumed.
@@ -85,10 +85,13 @@ const walkMd = (home) => {
   return files;
 };
 
+// Normalized corpus string that `covered` searches. Exported with the
+// other pure scorers so bench/ measures the production functions.
+export const corpusFromTexts = (texts) =>
+  ` ${texts.map((t) => normWords(t).join(' ')).join(' ')} `;
+
 const corpusText = (home) =>
-  ` ${walkMd(home)
-    .map((p) => normWords(fs.readFileSync(p, 'utf8')).join(' '))
-    .join(' ')} `;
+  corpusFromTexts(walkMd(home).map((p) => fs.readFileSync(p, 'utf8')));
 
 // Individual memory entries for the judge prompt — bounded so the
 // prompt stays small even on large repos.
@@ -102,7 +105,7 @@ const corpusLines = (home) =>
 // appears verbatim in the corpus (near-verbatim save), or when ≥35% of
 // its distinctive terms appear (paraphrased save). Term hits are
 // prefix-aware at 6 chars so prefer matches prefers/preference.
-const covered = (text, corpus) => {
+export const covered = (text, corpus) => {
   const content = normWords(text).filter(
     (w) => w.length >= 4 && !STOP.has(w)
   );

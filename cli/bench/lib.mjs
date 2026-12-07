@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { corpusFromTexts, covered, flagged, isDurable } from '../lib/coverage.mjs';
 import { entryTokens, episodicHits } from '../lib/core.mjs';
+import { entryId } from '../lib/ids.mjs';
 import { failureExcerpt, failureFromPayload, findRecall } from '../lib/recall.mjs';
 import { MIN_PER_SECTION, clipEntry, pickWithinBudget, scoreEntry } from '../lib/rank.mjs';
 
@@ -56,14 +57,24 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 // `now`, so ages (and therefore recency decay) never drift with the clock.
 export function renderCorpus(corpus, now) {
   return corpus.map((e) => {
+    if (!/^[0-9a-f]{4,8}$/.test(String(e.id))) throw new Error(`corpus entry id "${e.id}" must be 4-8 hex chars`);
+    // The scope names a file under the temp home in the recall run, so it
+    // must stay a plain name: no path separators or dot segments.
+    if (e.scope !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(String(e.scope)))
+      throw new Error(`corpus entry ${e.id}: scope "${e.scope}" must be a plain name (letters, digits, - and _)`);
     const meta = [`added: ${isoDay(now - e.ageDays * 864e5)}`, `kind: ${e.kind}`];
     if (e.scope) meta.push(`project: ${e.scope}`);
     meta.push(`id: ${e.id}`);
-    return { ...e, line: `- ${e.text} [${meta.join('; ')}]` };
+    // One physical line, as `amr add` writes it: a newline in the text would
+    // strand the trailing metadata (and the id) on a line recall never reads.
+    const text = String(e.text).replace(/\s+/g, ' ').trim();
+    return { ...e, line: `- ${text} [${meta.join('; ')}]` };
   });
 }
 
-const idOf = (line) => (line.match(/\bid:\s*([0-9a-f]{4,8})\b/) || [])[1];
+// Production's id reader: trailing metadata only, so an "id: deadbeef" inside
+// an entry's text cannot be mistaken for the entry's id.
+const idOf = entryId;
 
 // ---- flagger -------------------------------------------------------------
 

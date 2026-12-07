@@ -4,6 +4,7 @@
 // Point --gold at a private directory (outside this repo) that follows the
 // formats in bench/README.md to score real, human-labeled data.
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runAll } from './lib.mjs';
@@ -21,7 +22,19 @@ if (goldArg === true) {
   process.exit(1);
 }
 const dir = path.resolve(goldArg || path.join(here, 'fixtures', 'synthetic'));
-const budget = flag('budget') ? Number(flag('budget')) : undefined;
+if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+  console.error(`error: fixture directory not found: ${dir}`);
+  process.exit(1);
+}
+const budgetArg = flag('budget');
+let budget;
+if (budgetArg !== undefined) {
+  budget = budgetArg === true ? NaN : Number(budgetArg);
+  if (!Number.isFinite(budget) || budget <= 0) {
+    console.error('error: --budget requires a positive number of characters');
+    process.exit(1);
+  }
+}
 const r = runAll(dir, { budget });
 
 if (flag('json')) {

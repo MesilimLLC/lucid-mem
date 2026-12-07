@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runAll, loadFixtures, renderCorpus } from '../bench/lib.mjs';
+import { runAll, runContext, loadFixtures, renderCorpus } from '../bench/lib.mjs';
 import { tmpdir } from './helpers.mjs';
 
 const SYNTHETIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bench', 'fixtures', 'synthetic');
@@ -67,8 +68,19 @@ test('fixture corpus renders as real entry lines with fixed-date ages', () => {
   assert.ok(!fx.corpus.some((e) => 'expires' in e), 'fixtures must not use expires: it would decay with the real clock');
 });
 
-test('a gold directory with only some files scores only those parts', () => {
-  const dir = tmpdir('amrbench-gold-');
+// A temp dir the test removes when it ends, pass or fail.
+const scratch = (t, prefix) => {
+  const dir = tmpdir(prefix);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+const RUN = path.join(path.dirname(SYNTHETIC), '..', 'run.mjs');
+const runCli = (t, args) =>
+  spawnSync(process.execPath, [RUN, ...args], { cwd: scratch(t, 'amrbench-cwd-'), encoding: 'utf8' });
+
+test('a gold directory with only some files scores only those parts', (t) => {
+  const dir = scratch(t, 'amrbench-gold-');
   fs.writeFileSync(
     path.join(dir, 'messages.jsonl'),
     [
@@ -83,14 +95,14 @@ test('a gold directory with only some files scores only those parts', () => {
   assert.equal(r.recall, undefined);
 });
 
-test('malformed fixture lines name the file and line', () => {
-  const dir = tmpdir('amrbench-bad-');
+test('malformed fixture lines name the file and line', (t) => {
+  const dir = scratch(t, 'amrbench-bad-');
   fs.writeFileSync(path.join(dir, 'messages.jsonl'), '{"id":"x"}\n{oops\n');
   assert.throws(() => runAll(dir), /messages\.jsonl:2/);
 });
 
-test('parse errors report the raw file line, past blank and comment lines', () => {
-  const dir = tmpdir('amrbench-lines-');
+test('parse errors report the raw file line, past blank and comment lines', (t) => {
+  const dir = scratch(t, 'amrbench-lines-');
   fs.writeFileSync(
     path.join(dir, 'messages.jsonl'),
     ['// header comment', '', '{"id":"a","text":"x","durable":false}', '', '// another', '{oops'].join('\n') + '\n'
@@ -98,11 +110,56 @@ test('parse errors report the raw file line, past blank and comment lines', () =
   assert.throws(() => runAll(dir), /messages\.jsonl:6:/);
 });
 
-test('--gold without a path fails fast instead of benching the cwd', () => {
-  const run = path.join(path.dirname(SYNTHETIC), '..', 'run.mjs');
-  const cwd = tmpdir('amrbench-cwd-');
-  const r = spawnSync(process.execPath, [run, '--gold'], { cwd, encoding: 'utf8' });
+test('corpus text with a newline is rendered as one physical entry line', () => {
+  const [e] = renderCorpus([{ id: 'a101', kind: 'fact', ageDays: 1, text: 'line one\nline two' }], Date.parse('2026-12-01T00:00:00Z'));
+  assert.ok(!e.line.includes('\n'));
+  assert.match(e.line, /^- line one line two \[added: 2026-11-30; kind: fact; id: a101\]$/);
+});
+
+test('an "id:" inside an entry text does not hide the entry from context scoring', () => {
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  const rendered = renderCorpus(
+    [
+      { id: 'a101', kind: 'pitfall', ageDays: 1, text: 'If error id: deadbeef occurs, retry the request.' },
+      { id: 'a102', kind: 'fact', ageDays: 1, text: 'Unrelated note about fonts.' },
+    ],
+    now
+  );
+  const r = runContext([{ id: 'c1', signal: 'error deadbeef retry request', expect: ['a101'] }], rendered, now, { budget: 400 });
+  assert.equal(r.production.hitRate, 1);
+});
+
+test('corpus scope and id values that could escape the temp home are rejected', () => {
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  const row = (extra) => [{ id: 'a101', kind: 'fact', ageDays: 1, text: 'x', ...extra }];
+  assert.throws(() => renderCorpus(row({ scope: '../../victim' }), now), /plain name/);
+  assert.throws(() => renderCorpus(row({ scope: 'a/b' }), now), /plain name/);
+  assert.throws(() => renderCorpus(row({ scope: '..' }), now), /plain name/);
+  assert.throws(() => renderCorpus(row({ id: 'zz' }), now), /hex/);
+  assert.doesNotThrow(() => renderCorpus(row({ scope: 'demo-app_2' }), now));
+});
+
+test('--gold without a path fails fast instead of benching the cwd', (t) => {
+  const r = runCli(t, ['--gold']);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--gold requires a directory path/);
   assert.equal(r.stdout, '');
+});
+
+test('--gold pointing at a missing directory fails instead of scoring nothing', (t) => {
+  const r = runCli(t, ['--gold', path.join(os.tmpdir(), 'amrbench-does-not-exist-xyz'), '--json']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /fixture directory not found/);
+  assert.equal(r.stdout, '');
+});
+
+test('--budget rejects missing, non-numeric and non-positive operands, keeps valid ones', (t) => {
+  for (const bad of [['--budget'], ['--budget', 'nope'], ['--budget', '0'], ['--budget', '-5']]) {
+    const r = runCli(t, bad);
+    assert.equal(r.status, 1, bad.join(' '));
+    assert.match(r.stderr, /--budget requires a positive number/);
+  }
+  const ok = runCli(t, ['--budget', '500', '--json']);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).context.budget, 500);
 });

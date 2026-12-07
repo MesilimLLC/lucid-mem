@@ -268,7 +268,7 @@ function writeLabeling(out, { picked, found, days, seed, corpusCount }) {
       '   - `durable`: `true` if the message states something worth persisting across sessions (preference, decision, correction, rule, root cause); otherwise `false`.',
       '   - `covered`: only for `durable: true` rows. `true` if `corpus.jsonl` already holds it (paraphrase counts), otherwise `false`. Leave `null` on `durable: false` rows or delete the key.',
       '2. Label without looking at what `amr` would do with a message; the point is to measure it against you.',
-      '3. Save the labeled file as `messages.jsonl` (the runner ignores `*.candidates.jsonl`).',
+      '3. Save the labeled file as `messages.jsonl` (the runner ignores `*.candidates.jsonl`), or label in the terminal with `node bench/label.mjs <this directory>`.',
       '4. Optional: author `context-cases.jsonl` and `recall-cases.jsonl` by hand from real sessions (formats in `bench/README.md` in the repo). Take each work signal from the session, not from the entry it should find.',
       '5. Run `node bench/run.mjs --gold <this directory>`.',
       '',

@@ -121,7 +121,14 @@ It writes `messages.candidates.jsonl` (redacted, `durable`/`covered` left
   secret-shaped. It is pattern matching: read the output before sharing any
   of it.
 
-Label the candidates, save them as `messages.jsonl`, and run
+To label in the terminal, run `node bench/label.mjs ~/private-gold`: one
+message at a time, `y`/`n`/`s`kip/`b`ack/`q`uit, progress saved after every
+answer (`labels.progress.json`) and `messages.jsonl` rewritten on exit. For
+durable rows it lists the three memory entries with the most shared words as a
+reading aid for "covered"; that is plain word overlap, never amr's flagger or
+matcher. It refuses to overwrite a `messages.jsonl` it did not write.
+
+Or label the candidates by hand, save them as `messages.jsonl`, and run
 `node bench/run.mjs --gold ~/private-gold`. The runner rejects rows without a
 boolean `durable`, so an unlabeled file cannot be scored by accident. Project
 scoped entries keep their scope name in `corpus.jsonl`, but the context pool

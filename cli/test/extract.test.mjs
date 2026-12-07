@@ -99,7 +99,7 @@ test('extractor writes unlabeled redacted candidates and a corpus, no verdicts',
   const corpus = fs.readFileSync(path.join(out, 'corpus.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.ok(corpus.some((c) => /tabs over spaces/.test(c.text)));
   assert.match(corpus[0].id, /^[0-9a-f]{4,8}$/);
-  assert.ok(fs.existsSync(path.join(out, 'LABELING.md')));
+  assert.match(fs.readFileSync(path.join(out, 'LABELING.md'), 'utf8'), /from \d+ transcript file\(s\)/);
   assert.ok(fs.existsSync(path.join(out, 'meta.json')));
 });
 

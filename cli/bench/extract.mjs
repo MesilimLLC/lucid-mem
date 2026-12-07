@@ -262,7 +262,7 @@ function writeLabeling(out, { picked, found, days, seed, corpusCount }) {
     [
       '# Labeling',
       '',
-      `Extracted ${picked.length} candidate messages from ${found.length} transcript file(s) over ${days} days (seed ${seed}), and ${corpusCount} memory entries.`,
+      `Extracted ${picked.length} candidate messages from ${found} transcript file(s) over ${days} days (seed ${seed}), and ${corpusCount} memory entries.`,
       '',
       '1. Read `messages.candidates.jsonl` and set, for every row:',
       '   - `durable`: `true` if the message states something worth persisting across sessions (preference, decision, correction, rule, root cause); otherwise `false`.',

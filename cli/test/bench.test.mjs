@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runAll, loadFixtures, renderCorpus } from '../bench/lib.mjs';
 import { tmpdir } from './helpers.mjs';
@@ -86,4 +87,22 @@ test('malformed fixture lines name the file and line', () => {
   const dir = tmpdir('amrbench-bad-');
   fs.writeFileSync(path.join(dir, 'messages.jsonl'), '{"id":"x"}\n{oops\n');
   assert.throws(() => runAll(dir), /messages\.jsonl:2/);
+});
+
+test('parse errors report the raw file line, past blank and comment lines', () => {
+  const dir = tmpdir('amrbench-lines-');
+  fs.writeFileSync(
+    path.join(dir, 'messages.jsonl'),
+    ['// header comment', '', '{"id":"a","text":"x","durable":false}', '', '// another', '{oops'].join('\n') + '\n'
+  );
+  assert.throws(() => runAll(dir), /messages\.jsonl:6:/);
+});
+
+test('--gold without a path fails fast instead of benching the cwd', () => {
+  const run = path.join(path.dirname(SYNTHETIC), '..', 'run.mjs');
+  const cwd = tmpdir('amrbench-cwd-');
+  const r = spawnSync(process.execPath, [run, '--gold'], { cwd, encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /--gold requires a directory path/);
+  assert.equal(r.stdout, '');
 });

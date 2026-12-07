@@ -15,7 +15,12 @@ const flag = (name) => {
   return i < 0 ? undefined : args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true;
 };
 
-const dir = path.resolve(flag('gold') === true ? '' : flag('gold') || path.join(here, 'fixtures', 'synthetic'));
+const goldArg = flag('gold');
+if (goldArg === true) {
+  console.error('error: --gold requires a directory path');
+  process.exit(1);
+}
+const dir = path.resolve(goldArg || path.join(here, 'fixtures', 'synthetic'));
 const budget = flag('budget') ? Number(flag('budget')) : undefined;
 const r = runAll(dir, { budget });
 

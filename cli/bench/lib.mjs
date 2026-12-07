@@ -22,12 +22,14 @@ export function readJsonl(file) {
   return fs
     .readFileSync(file, 'utf8')
     .split(/\r?\n/)
-    .filter((l) => l.trim() && !l.trim().startsWith('//'))
-    .map((l, i) => {
+    .map((l, rawIndex) => ({ l, rawIndex }))
+    .filter(({ l }) => l.trim() && !l.trim().startsWith('//'))
+    .map(({ l, rawIndex }) => {
       try {
         return JSON.parse(l);
       } catch (e) {
-        throw new Error(`${path.basename(file)}:${i + 1}: ${e.message}`);
+        // Report the line number in the file, not in the filtered list.
+        throw new Error(`${path.basename(file)}:${rawIndex + 1}: ${e.message}`);
       }
     });
 }
@@ -155,8 +157,9 @@ function greedyPick(ordered, maxCount, budget) {
     if (chosen.length >= maxCount) break;
     if (chars + e.line.length > budget) {
       if (chosen.length >= MIN_PER_SECTION) continue;
-      chosen.push(clipEntry(e.line));
-      chars += clipEntry(e.line).length;
+      const clipped = clipEntry(e.line);
+      chosen.push(clipped);
+      chars += clipped.length;
       continue;
     }
     chosen.push(e.line);

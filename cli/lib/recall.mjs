@@ -369,9 +369,14 @@ function collapseDuplicates(scored, limit) {
   return picked;
 }
 
+// `knownFailure`: the caller already established from the tool payload
+// (non-zero exit, is_error, a failure event) that this text reports a real
+// failure, so the text itself need not look like one. Without it, free text
+// must contain an error-shaped line, so pasted success output stays silent.
+// The rarity gate in scoreCandidate still applies either way.
 export function findRecall(home, errorText, opts = {}) {
-  const { limit = 2, cwd = null } = opts;
-  if (!errorText || !ERROR_LINE.test(errorText)) return [];
+  const { limit = 2, cwd = null, knownFailure = false } = opts;
+  if (!errorText || !(knownFailure || ERROR_LINE.test(errorText))) return [];
   const scope = projectKeys(home, cwd);
   const entries = allLiveEntries(home).map((e) => ({ ...e, toks: tokens(e.line) }));
   // How many live entries contain each word: rare words identify a topic,
@@ -459,7 +464,12 @@ export function cmdRecall(text, flags) {
   const errorText = errorTextFor(input);
   if (!errorText) return;
   const { payload } = input;
-  const found = findRecall(home, errorText, { cwd: payload?.cwd || process.cwd() });
+  // errorTextFor returns text from a payload only when the payload itself
+  // reported a failure, so a bare non-zero exit (no error-shaped line) still counts.
+  const found = findRecall(home, errorText, {
+    cwd: payload?.cwd || process.cwd(),
+    knownFailure: !!payload && typeof payload === 'object',
+  });
   const hits = freshHits(home, payload, found);
   if (!hits.length) return;
   const usage = loadUsage(home);

@@ -282,3 +282,41 @@ test('the errno pattern is case-sensitive: ordinary words starting with "e" are 
   assert.match(failureExcerpt('spawn failed: ENOENT'), /ENOENT/);
   assert.match(failureExcerpt('npm error code EUSAGE'), /EUSAGE/);
 });
+
+// A payload that reports a failure (non-zero exit) counts as one even when
+// its output has no error-shaped line: the bare-exit fallback in
+// failureExcerpt used to be unreachable because findRecall re-checked the
+// text for an error word.
+test('hook recall fires on a bare non-zero exit with no error-shaped line', () => {
+  const home = tmpdir();
+  seed(home);
+  const r = run(['recall', '--hook'], {
+    amrHome: home,
+    input: JSON.stringify({
+      session_id: 'bare1',
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      tool_response: { exit_code: 1, stdout: 'writing heredoc backslash escapes into the string literal' },
+    }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /chr\(92\)/);
+});
+
+test('bare-exit fallback stays quiet on success, unrelated output and pasted text', () => {
+  const home = tmpdir();
+  seed(home);
+  const text = 'writing heredoc backslash escapes into the string literal';
+  const ok = run(['recall', '--hook'], {
+    amrHome: home,
+    input: JSON.stringify({ session_id: 'bare2', tool_name: 'Bash', tool_response: { exit_code: 0, stdout: text } }),
+  });
+  assert.equal(ok.stdout.trim(), '', 'exit 0 is not a failure');
+  const unrelated = run(['recall', '--hook'], {
+    amrHome: home,
+    input: JSON.stringify({ session_id: 'bare3', tool_name: 'Bash', tool_response: { exit_code: 2, stdout: 'usage: frobnicate [options]' } }),
+  });
+  assert.equal(unrelated.stdout.trim(), '', 'no shared rare word: the rarity gate still holds');
+  const pasted = run(['recall', text], { amrHome: home });
+  assert.equal(pasted.stdout.trim(), '', 'manual text still needs an error-shaped line');
+});

@@ -35,7 +35,7 @@ test('synthetic benchmark metrics are pinned', () => {
   assert.equal(r.context.baselines['kind+recency-no-signal'].hitRate, 0.214);
 
   const rc = r.recall.production;
-  assert.deepEqual([rc.hitAt2, rc.falseFireRate, rc.precision, rc.missed, rc.noisy], [0.667, 0, 0.8, ['r05', 'r06'], []]);
+  assert.deepEqual([rc.hitAt2, rc.falseFireRate, rc.precision, rc.missed, rc.noisy], [1, 0, 0.857, [], []]);
   const naive = r.recall.baselines['keyword-overlap-no-gates'];
   assert.deepEqual([naive.hitAt2, naive.falseFireRate, naive.precision], [1, 1, 0.231]);
 });

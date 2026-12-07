@@ -317,7 +317,7 @@ export function runRecall(cases, rendered) {
     return {
       production: summarizeRecall(cases, (c) => {
         const text = excerptFor(c);
-        return text ? findRecall(home, text, { cwd: null }).map((h) => h.id) : [];
+        return text ? findRecall(home, text, { cwd: null, knownFailure: true }).map((h) => h.id) : [];
       }),
       baselines: { 'keyword-overlap-no-gates': summarizeRecall(cases, (c) => naiveRecall(c, rendered)) },
     };

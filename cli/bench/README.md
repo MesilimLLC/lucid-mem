@@ -97,6 +97,37 @@ a few hundred messages with both classes well represented, and report the
 label counts next to every number. Publish the formats, the scripts and
 aggregate metrics; keep the raw text private.
 
+### Extractor
+
+`bench/extract.mjs` builds the raw material from your own transcripts and
+memory repo:
+
+```
+node bench/extract.mjs --out ~/private-gold [--days 30] [--max 300] [--seed 1] [--memory <dir>] [--no-corpus] [--force]
+```
+
+It writes `messages.candidates.jsonl` (redacted, `durable`/`covered` left
+`null`), `corpus.jsonl` (live entries with their real ages), `meta.json` and a
+`LABELING.md`. Rules it enforces:
+
+- It refuses an `--out` inside this repository, and refuses to overwrite
+  existing files (labels may live there) unless `--force`.
+- Sampling is stratified (messages the flagger would flag, dump-shaped ones,
+  other chatter) so flagger misses are measurable, and seeded so a run is
+  reproducible. The heuristic's verdict is not written to the rows, to avoid
+  anchoring your labels.
+- Redaction masks emails, URL query strings, user home paths, IPv4 addresses,
+  credential-shaped strings and long tokens, and drops anything still
+  secret-shaped. It is pattern matching: read the output before sharing any
+  of it.
+
+Label the candidates, save them as `messages.jsonl`, and run
+`node bench/run.mjs --gold ~/private-gold`. The runner rejects rows without a
+boolean `durable`, so an unlabeled file cannot be scored by accident. Project
+scoped entries keep their scope name in `corpus.jsonl`, but the context pool
+only counts global entries and `demo-app`, so real project entries will not be
+in the context pool (the simplification noted above).
+
 Not covered here: the harness ablation (no memory, rules only, rules plus
 reflect), which needs real agent sessions and quota, and a retrieval
 benchmark over real project corpora.

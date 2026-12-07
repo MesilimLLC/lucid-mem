@@ -100,6 +100,14 @@ function scoreFlagger(messages, predict) {
 }
 
 export function runFlagger(messages) {
+  const unlabeled = messages.filter((m) => typeof m.durable !== 'boolean');
+  if (unlabeled.length)
+    throw new Error(
+      `messages.jsonl: ${unlabeled.length} row(s) lack a boolean "durable" label (first: ${unlabeled
+        .slice(0, 5)
+        .map((m) => m.id)
+        .join(', ')})`
+    );
   return {
     n: messages.length,
     durable: messages.filter((m) => m.durable).length,

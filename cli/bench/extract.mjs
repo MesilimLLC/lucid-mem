@@ -198,29 +198,25 @@ const positive = (v, name, dflt) => {
   return n;
 };
 
-export function main(argv) {
-  const o = parseArgs(argv);
-  if (!o.out) throw new Error('--out <private directory> is required');
-  const out = path.resolve(o.out);
+const OUTPUT_NAMES = ['messages.candidates.jsonl', 'corpus.jsonl', 'messages.jsonl', 'meta.json', 'LABELING.md'];
+
+function assertOutsideRepo(out) {
   const root = repoRoot();
-  if (root) {
-    const realRoot = realTarget(root);
-    if (isInside(out, root) || isInside(realTarget(out), realRoot))
-      throw new Error(`refusing to write inside the repository (${root}): gold data must stay private`);
-  }
-  const days = positive(o.days, 'days', 30);
-  const max = positive(o.max, 'max', 300);
-  const seed = positive(o.seed, 'seed', 1);
+  if (!root) return;
+  if (isInside(out, root) || isInside(realTarget(out), realTarget(root)))
+    throw new Error(`refusing to write inside the repository (${root}): gold data must stay private`);
+}
 
-  let memoryHome = null;
-  if (!o['no-corpus']) {
-    memoryHome = path.resolve(o.memory || resolveHome());
-    if (o.memory && !(fs.existsSync(memoryHome) && fs.statSync(memoryHome).isDirectory()))
-      throw new Error(`--memory directory not found: ${memoryHome} (use --no-corpus to skip the corpus)`);
-  }
+function resolveMemory(o) {
+  if (o['no-corpus']) return null;
+  const home = path.resolve(o.memory || resolveHome());
+  if (o.memory && !(fs.existsSync(home) && fs.statSync(home).isDirectory()))
+    throw new Error(`--memory directory not found: ${home} (use --no-corpus to skip the corpus)`);
+  return home;
+}
 
-  const names = ['messages.candidates.jsonl', 'corpus.jsonl', 'messages.jsonl', 'meta.json', 'LABELING.md'];
-  const targets = names.map((n) => path.join(out, n));
+function preflightOutputs(out, force) {
+  const targets = OUTPUT_NAMES.map((n) => path.join(out, n));
   // A symlinked output file would redirect the write somewhere unchecked.
   for (const f of targets) {
     let st = null;
@@ -229,53 +225,38 @@ export function main(argv) {
     } catch {}
     if (st?.isSymbolicLink()) throw new Error(`refusing to write through a symlink: ${f}`);
   }
-  const cand = targets[0];
-  const corpusFile = targets[1];
   const existing = targets.filter((f) => fs.existsSync(f));
-  if (existing.length && !o.force)
+  if (existing.length && !force)
     throw new Error(`refusing to overwrite existing files (labels may live there): ${existing.join(', ')}; pass --force to replace`);
+}
 
+// Redacted, de-duplicated user messages from recent transcripts.
+function gatherMessages(days, max) {
   const since = Date.now() - days * 864e5;
   const found = collectSessions(since);
   const raw = extractMessages(found, { max: max * 8, since });
-  const redacted = [];
+  const seen = new Set();
+  const messages = [];
   let dropped = 0;
   for (const m of raw) {
     const text = redact(m.text);
-    if (!text || text.length < 15) {
-      dropped++;
-      continue;
-    }
-    redacted.push({ host: m.host, date: m.mtime.slice(0, 10), text });
-  }
-  const seen = new Set();
-  const unique = redacted.filter((m) => !seen.has(m.text) && seen.add(m.text));
-  const picked = sample(unique, max, rng(seed));
-
-  fs.mkdirSync(out, { recursive: true });
-  // The corpus ages are measured against the same midnight meta.json stores,
-  // so the runner reconstructs each entry's added date exactly.
-  const now = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
-  fs.writeFileSync(
-    cand,
-    picked
-      .map((m, i) => JSON.stringify({ id: `g${String(i + 1).padStart(3, '0')}`, host: m.host, date: m.date, text: m.text, durable: null, covered: null }))
-      .join('\n') + (picked.length ? '\n' : '')
-  );
-  fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ now: new Date(now).toISOString().slice(0, 10) }, null, 2) + '\n');
-
-  let corpusCount = 0;
-  let corpusDropped = 0;
-  if (!o['no-corpus']) {
-    const home = memoryHome;
-    if (fs.existsSync(home)) {
-      const { rows, dropped: d } = corpusRows(home, now);
-      corpusDropped = d;
-      corpusCount = rows.length;
-      fs.writeFileSync(corpusFile, rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
+    if (!text || text.length < 15) dropped++;
+    else if (!seen.has(text)) {
+      seen.add(text);
+      messages.push({ host: m.host, date: m.mtime.slice(0, 10), text });
     }
   }
+  return { found: found.length, dropped, messages };
+}
 
+function writeCorpus(out, home, now) {
+  if (!home || !fs.existsSync(home)) return { count: 0, dropped: 0 };
+  const { rows, dropped } = corpusRows(home, now);
+  fs.writeFileSync(path.join(out, 'corpus.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
+  return { count: rows.length, dropped };
+}
+
+function writeLabeling(out, { picked, found, days, seed, corpusCount }) {
   fs.writeFileSync(
     path.join(out, 'LABELING.md'),
     [
@@ -295,8 +276,38 @@ export function main(argv) {
       '',
     ].join('\n')
   );
+}
 
-  return { out, found: found.length, candidates: picked.length, droppedMessages: dropped, corpus: corpusCount, droppedCorpus: corpusDropped };
+export function main(argv) {
+  const o = parseArgs(argv);
+  if (!o.out) throw new Error('--out <private directory> is required');
+  const out = path.resolve(o.out);
+  assertOutsideRepo(out);
+  const days = positive(o.days, 'days', 30);
+  const max = positive(o.max, 'max', 300);
+  const seed = positive(o.seed, 'seed', 1);
+  const home = resolveMemory(o);
+  preflightOutputs(out, o.force);
+
+  const { found, dropped, messages } = gatherMessages(days, max);
+  const picked = sample(messages, max, rng(seed));
+
+  fs.mkdirSync(out, { recursive: true });
+  // The corpus ages are measured against the same midnight meta.json stores,
+  // so the runner reconstructs each entry's added date exactly.
+  const now = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  fs.writeFileSync(
+    path.join(out, 'messages.candidates.jsonl'),
+    picked
+      .map((m, i) => JSON.stringify({ id: `g${String(i + 1).padStart(3, '0')}`, host: m.host, date: m.date, text: m.text, durable: null, covered: null }))
+      .join('\n') + (picked.length ? '\n' : '')
+  );
+  fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ now: new Date(now).toISOString().slice(0, 10) }, null, 2) + '\n');
+
+  const corpus = writeCorpus(out, home, now);
+  writeLabeling(out, { picked, found, days, seed, corpusCount: corpus.count });
+
+  return { out, found, candidates: picked.length, droppedMessages: dropped, corpus: corpus.count, droppedCorpus: corpus.dropped };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

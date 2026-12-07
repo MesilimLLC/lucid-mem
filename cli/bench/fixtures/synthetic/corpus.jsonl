@@ -1,0 +1,31 @@
+{"id":"a101","kind":"pitfall","ageDays":12,"text":"When a migration fails with 'relation already exists', check the _migrations table before rerunning, because a partially applied migration is recorded as pending."}
+{"id":"a102","kind":"pitfall","ageDays":40,"text":"When pnpm install fails with ERR_PNPM_OUTDATED_LOCKFILE in CI, run pnpm install --no-frozen-lockfile locally and commit the lockfile, because CI uses --frozen-lockfile."}
+{"id":"a103","kind":"preference","ageDays":20,"text":"Prefer pnpm over npm in every repo; do not generate package-lock.json."}
+{"id":"a104","kind":"decision","ageDays":55,"text":"Feature flags live in config/flags.json and are read once at boot; changing a flag needs a restart."}
+{"id":"a105","kind":"howto","ageDays":30,"text":"To regenerate API client types run pnpm gen:api, then commit src/api/types.ts."}
+{"id":"a106","kind":"fact","ageDays":90,"text":"The staging database is reset every Sunday at 02:00 UTC; do not keep long-lived fixtures there."}
+{"id":"a107","kind":"pitfall","ageDays":25,"text":"When a Playwright test times out waiting for a selector on CI only, the cause is usually the animation delay; set reducedMotion in the test config."}
+{"id":"a108","kind":"decision","ageDays":70,"text":"Dates are stored as UTC ISO strings and converted to the user's zone only at render time."}
+{"id":"a109","kind":"preference","ageDays":15,"text":"Commit messages use imperative mood, no trailing period, under 72 characters."}
+{"id":"a110","kind":"howto","ageDays":10,"text":"To run one test file use pnpm vitest run path/to/file.test.ts; the watch mode hangs in non-interactive shells."}
+{"id":"a111","kind":"pitfall","ageDays":5,"text":"When EADDRINUSE on port 3000 appears, an earlier dev server is still running; find it with lsof -i :3000 and kill it rather than changing the port."}
+{"id":"a112","kind":"fact","ageDays":120,"text":"The image CDN caches for 24 hours; bust the cache by changing the filename, not the query string."}
+{"id":"a113","kind":"decision","ageDays":35,"text":"Error messages shown to users never include stack traces or internal ids; log them server-side with a request id."}
+{"id":"a114","kind":"pitfall","ageDays":18,"text":"When Docker builds are slow, check that .dockerignore excludes node_modules, because copying it invalidates every layer."}
+{"id":"a115","kind":"preference","ageDays":45,"text":"Use named exports only; default exports break the codemod we run on rename."}
+{"id":"a116","kind":"howto","ageDays":22,"text":"To seed the local database run pnpm db:seed after pnpm db:migrate; order matters because seeds assume the latest schema."}
+{"id":"a117","kind":"fact","ageDays":8,"text":"Rate limit for the public API is 60 requests per minute per key; bursts above it return 429 with Retry-After."}
+{"id":"a118","kind":"pitfall","ageDays":60,"text":"When OAuth login redirects loop locally, the cookie domain is wrong; set COOKIE_DOMAIN=localhost, not 127.0.0.1."}
+{"id":"a119","kind":"decision","ageDays":14,"text":"Background jobs use the Postgres-backed queue, not Redis, so there is one fewer service to run."}
+{"id":"a11a","kind":"state","ageDays":1,"text":"PR 482 is open and waiting on review; CI run 9876543210 failed on the lint job."}
+{"id":"a11b","kind":"state","ageDays":2,"text":"Just committed 3f9c2ab1d to fix the header; not pushed yet."}
+{"id":"a11c","kind":"fact","ageDays":200,"text":"Legacy admin panel lives at /old-admin and is read-only."}
+{"id":"a11d","kind":"pitfall","ageDays":150,"text":"When Safari shows a blank page after deploy, a stale service worker is serving the old bundle; bump the cache name in sw.js."}
+{"id":"a11e","kind":"howto","ageDays":28,"text":"To profile a slow endpoint start the server with --inspect and capture a 10 second CPU profile in Chrome devtools."}
+{"id":"a11f","kind":"preference","ageDays":3,"text":"Write tests next to the source file as name.test.ts, not in a top-level tests folder."}
+{"id":"a201","kind":"decision","ageDays":9,"scope":"demo-app","text":"In demo-app the checkout total is computed on the server only; the client displays it and never recalculates."}
+{"id":"a202","kind":"pitfall","ageDays":6,"scope":"demo-app","text":"When demo-app Stripe webhooks return 400 locally, the signing secret is from a different CLI session; rerun stripe listen and copy the new whsec value."}
+{"id":"a203","kind":"fact","ageDays":30,"scope":"demo-app","text":"demo-app image uploads go to the uploads bucket with a 5 MB limit enforced in middleware/limits.ts."}
+{"id":"a204","kind":"howto","ageDays":12,"scope":"demo-app","text":"To add a demo-app email template, create it in emails/ and register it in emails/index.ts."}
+{"id":"a301","kind":"pitfall","ageDays":7,"scope":"other-svc","text":"When other-svc deploys hang at 'waiting for health check', the readiness probe path is /ready, not /health."}
+{"id":"a302","kind":"decision","ageDays":20,"scope":"other-svc","text":"other-svc uses gRPC internally and exposes REST only through the gateway."}

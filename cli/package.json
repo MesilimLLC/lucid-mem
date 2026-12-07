@@ -20,6 +20,7 @@
     "cli"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "bench": "node bench/run.mjs"
   }
 }

@@ -1,0 +1,14 @@
+{"id":"c01","signal":"demo-app fix/lockfile-ci package.json pnpm-lock.yaml ci frozen lockfile install","expect":["a102"]}
+{"id":"c02","signal":"demo-app src/checkout/total.ts checkout total server price","expect":["a201"]}
+{"id":"c03","signal":"demo-app db/migrate/0042 migration relation already exists","expect":["a101"]}
+{"id":"c04","signal":"demo-app e2e playwright flaky timeout selector animation ci","expect":["a107"]}
+{"id":"c05","signal":"demo-app stripe webhook signing secret listen 400","expect":["a202"]}
+{"id":"c06","signal":"demo-app openapi generate client types src/api","expect":["a105"]}
+{"id":"c07","signal":"demo-app docker build slow layers dockerignore","expect":["a114"]}
+{"id":"c08","signal":"demo-app oauth login redirect loop cookie domain localhost","expect":["a118"]}
+{"id":"c09","signal":"demo-app image upload size limit bucket middleware","expect":["a203"]}
+{"id":"c10","signal":"demo-app rate limit 429 retry api key burst","expect":["a117"]}
+{"id":"c11","signal":"demo-app background jobs queue worker","expect":["a119"]}
+{"id":"c12","signal":"demo-app safari blank page after deploy service worker","expect":["a11d"]}
+{"id":"c13","signal":"demo-app email template emails/index.ts register","expect":["a204"]}
+{"id":"c14","signal":"demo-app vitest run single test file watch hangs","expect":["a110"]}

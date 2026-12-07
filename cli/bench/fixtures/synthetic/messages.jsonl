@@ -1,0 +1,33 @@
+{"id":"m01","text":"Please prefer pnpm over npm in every repo, remember that","durable":true,"covered":true}
+{"id":"m02","text":"Commit messages should always be imperative mood and under 72 characters","durable":true,"covered":true}
+{"id":"m03","text":"we decided dates are stored as UTC and only converted at render time","durable":true,"covered":true}
+{"id":"m04","text":"never use default exports, only named exports","durable":true,"covered":true}
+{"id":"m05","text":"the staging database resets every Sunday so don't keep fixtures there, note that","durable":true,"covered":true}
+{"id":"m06","text":"we decided to use Zod for all request validation instead of hand-written checks","durable":true,"covered":false}
+{"id":"m07","text":"always run the linter before pushing, that was the root cause of the last two CI failures","durable":true,"covered":false}
+{"id":"m08","text":"remember that the invoice PDF generator needs the fonts folder mounted","durable":true,"covered":false}
+{"id":"m09","text":"turns out the timeout was caused by the VPN, the workaround is to disconnect","durable":true,"covered":false}
+{"id":"m10","text":"we use Sentry for error tracking and the DSN is in the vault","durable":true,"covered":false}
+{"id":"m11","text":"default to dark mode for the admin dashboard","durable":true,"covered":false}
+{"id":"m12","text":"don't use moment.js, we use date-fns","durable":true,"covered":false}
+{"id":"m13","text":"sticking with Tailwind rather than CSS modules","durable":true,"covered":false}
+{"id":"m14","text":"I'd like the logo to stay blue across the whole site","durable":true,"covered":false}
+{"id":"m15","text":"Our legal team requires cookie consent before any analytics script loads","durable":true,"covered":false}
+{"id":"m16","text":"Staging deploys must go through the release manager","durable":true,"covered":false}
+{"id":"m17","text":"never mind, skip that last step","durable":false}
+{"id":"m18","text":"always happy to help with the next one, thanks","durable":false}
+{"id":"m19","text":"do you remember what we changed yesterday?","durable":false}
+{"id":"m20","text":"I confirmed the build is green","durable":false}
+{"id":"m21","text":"going with the second option for now","durable":false}
+{"id":"m22","text":"looks good, ship it","durable":false}
+{"id":"m23","text":"can you run the tests again","durable":false}
+{"id":"m24","text":"thanks, that fixed it","durable":false}
+{"id":"m25","text":"what does this function do","durable":false}
+{"id":"m26","text":"try the other approach","durable":false}
+{"id":"m27","text":"great, now open the PR","durable":false}
+{"id":"m28","text":"const x = () => { if (a) { return b; } }; // never skip this check","durable":false}
+{"id":"m29","text":"error: cannot find module './util' - always check the path","durable":false}
+{"id":"m30","text":"```\nnpm ERR! never resolved\n```","durable":false}
+{"id":"m31","text":"diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@ never","durable":false}
+{"id":"m32","text":"Prefer pnpm over npm in every repo; do not generate package-lock.json","durable":true,"covered":true}
+{"id":"m33","text":"we decided: background jobs use the Postgres-backed queue, not Redis, so there is one fewer service to run","durable":true,"covered":true}

@@ -1,0 +1,14 @@
+{"id":"r01","tool":"Bash","exit":1,"output":"ERR_PNPM_OUTDATED_LOCKFILE Cannot install with \"frozen-lockfile\" because pnpm-lock.yaml is not up to date with package.json","expect":["a102"]}
+{"id":"r02","tool":"Bash","exit":1,"output":"Error: listen EADDRINUSE: address already in use :::3000","expect":["a111"]}
+{"id":"r03","tool":"Bash","exit":1,"output":"error: relation \"users\" already exists (SQLSTATE 42P07)","expect":["a101"]}
+{"id":"r04","tool":"Bash","exit":1,"output":"Error: Timeout 30000ms exceeded.\nwaiting for selector '#submit'","expect":["a107"]}
+{"id":"r05","tool":"Bash","exit":1,"output":"net::ERR_TOO_MANY_REDIRECTS at http://localhost:3000/login/callback (cookie not set)","expect":["a118"]}
+{"id":"r06","tool":"Bash","exit":1,"output":"HTTP 429 Too Many Requests\nRetry-After: 30\nrate limit exceeded","expect":["a117"]}
+{"id":"s01","tool":"Bash","exit":0,"output":"Done in 2.1s. pnpm install completed; lockfile is up to date","expect":[],"note":"success: nothing failed"}
+{"id":"s02","tool":"Read","exit":0,"output":"ERR_PNPM_OUTDATED_LOCKFILE Cannot install with frozen-lockfile because pnpm-lock.yaml is not up to date","expect":[],"note":"read-only tool echoing a log"}
+{"id":"s03","tool":"Bash","exit":1,"output":"error: pathspec 'feature/x' did not match any file(s) known to git","expect":[],"note":"failure with no relevant memory"}
+{"id":"s04","tool":"Bash","exit":1,"output":"Error: install failed, session expired, please retry","expect":[],"note":"ambient words only"}
+{"id":"s05","tool":"Bash","exit":1,"output":"deploy failed: waiting for health check, readiness probe /ready returned 503","expect":[],"note":"matches a different project's entry; must not leak"}
+{"id":"s06","tool":"Bash","exit":1,"output":"Error: lint job failed on CI run","expect":[],"note":"overlaps only a session-state entry on ambient words"}
+{"id":"s07","tool":"Bash","exit":0,"output":"Tests: 12 passed, 0 errors, 0 failed. Error budget unchanged.","expect":[],"note":"success output containing error words"}
+{"id":"s08","tool":"Bash","exit":0,"output":"Relevant lockfile retry: relation migration cookie domain localhost redirects EADDRINUSE","expect":[],"note":"success output stuffed with rare terms"}

@@ -5,8 +5,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { run, tmpdir } from './helpers.mjs';
-import { redact, sample } from '../bench/extract.mjs';
-import { runAll } from '../bench/lib.mjs';
+import { isInside, redact, sample, corpusRows } from '../bench/extract.mjs';
+import { runAll, renderCorpus } from '../bench/lib.mjs';
 
 const EXTRACT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bench', 'extract.mjs');
 
@@ -42,6 +42,8 @@ function extract(t, { amrHome, fakeHome }, args) {
         USERPROFILE: fakeHome,
         APPDATA: path.join(fakeHome, 'AppData', 'Roaming'),
         LOCALAPPDATA: path.join(fakeHome, 'AppData', 'Local'),
+        XDG_DATA_HOME: path.join(fakeHome, '.local', 'share'),
+        XDG_CONFIG_HOME: path.join(fakeHome, '.config'),
       },
     });
     return { status: r.status ?? 1, stdout: r.stdout || '', stderr: r.stderr || '' };
@@ -147,4 +149,73 @@ test('unlabeled candidate rows are rejected by the runner; labeled rows score', 
     ].join('\n') + '\n'
   );
   assert.equal(runAll(dir).flagger.n, 2);
+});
+
+test('sample keeps a small stratum its share instead of starving it', () => {
+  const rows = [
+    { text: 'we always use tabs in this repo' },
+    { text: 'never skip the lint step please' },
+    { text: 'looks fine to me, go ahead now' },
+    { text: 'sounds good, carry on with that' },
+    { text: 'const x = () => { if (a) { return b; } }; // never skip this check' },
+  ];
+  const picked = sample(rows, 4, () => 0.5);
+  assert.equal(picked.length, 4);
+  assert.ok(picked.some((m) => m.text.startsWith('const x')), 'the dump stratum is represented');
+});
+
+test('isInside rejects only real parent escapes, not names that start with two dots', () => {
+  const root = path.resolve('repo-root');
+  assert.equal(isInside(path.join(root, '..gold'), root), true);
+  assert.equal(isInside(path.join(root, 'sub', 'x'), root), true);
+  assert.equal(isInside(path.join(root, '..', 'sibling'), root), false);
+  assert.equal(isInside(path.join(path.dirname(root), '..gold'), root), false);
+});
+
+test('extractor refuses an output path that reaches the repo through a symlink', (t) => {
+  const repo = path.resolve(path.dirname(EXTRACT), '..', '..');
+  const base = scratch(t, 'amrx-link-');
+  const link = path.join(base, 'link');
+  try {
+    fs.symlinkSync(repo, link, 'junction');
+  } catch {
+    t.skip('cannot create a symlink or junction here');
+    return;
+  }
+  const target = path.join(link, 'cli', 'bench', 'fixtures', 'private-gold');
+  const r = spawnSync(process.execPath, [EXTRACT, '--out', target], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /inside the repository/);
+  assert.ok(!fs.existsSync(path.join(repo, 'cli', 'bench', 'fixtures', 'private-gold')));
+});
+
+test('extractor protects LABELING.md and meta.json too, and rejects a missing --memory', (t) => {
+  const w = world(t, MSGS);
+  const { out, go } = extract(t, w, ['--days', '7']);
+  fs.writeFileSync(path.join(out, 'LABELING.md'), 'my notes');
+  const r = go();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /refusing to overwrite/);
+  assert.equal(fs.readFileSync(path.join(out, 'LABELING.md'), 'utf8'), 'my notes');
+
+  const missing = extract(t, w, ['--days', '7', '--memory', path.join(out, 'nope')]);
+  const m = missing.go();
+  assert.equal(m.status, 1);
+  assert.match(m.stderr, /--memory directory not found/);
+  assert.deepEqual(fs.readdirSync(missing.out), []);
+});
+
+test('corpus ages read legacy bare dates and an underscore scope survives rendering', (t) => {
+  const home = scratch(t, 'amrx-legacy-');
+  fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+  fs.writeFileSync(
+    path.join(home, 'projects', '_demo.md'),
+    '- legacy dated note about caches [2026-12-06; kind: preference; id: abcd]'
+  );
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  const { rows } = corpusRows(home, now);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ageDays, 4);
+  assert.equal(rows[0].scope, '_demo');
+  assert.doesNotThrow(() => renderCorpus(rows, now));
 });

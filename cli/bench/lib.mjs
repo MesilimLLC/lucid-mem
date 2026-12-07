@@ -60,7 +60,7 @@ export function renderCorpus(corpus, now) {
     if (!/^[0-9a-f]{4,8}$/.test(String(e.id))) throw new Error(`corpus entry id "${e.id}" must be 4-8 hex chars`);
     // The scope names a file under the temp home in the recall run, so it
     // must stay a plain name: no path separators or dot segments.
-    if (e.scope !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(String(e.scope)))
+    if (e.scope !== undefined && !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(String(e.scope)))
       throw new Error(`corpus entry ${e.id}: scope "${e.scope}" must be a plain name (letters, digits, - and _)`);
     const meta = [`added: ${isoDay(now - e.ageDays * 864e5)}`, `kind: ${e.kind}`];
     if (e.scope) meta.push(`project: ${e.scope}`);

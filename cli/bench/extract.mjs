@@ -85,27 +85,33 @@ export function sample(messages, max, rand) {
     else strata.chatter.push(m);
   }
   for (const k of Object.keys(strata)) strata[k] = shuffled(strata[k], rand);
+  // Split the budget across the non-empty strata up front, smallest stratum
+  // first, so a small stratum keeps its share instead of being starved by
+  // larger ones; whatever a stratum cannot use goes to the others.
+  const names = Object.keys(strata)
+    .filter((k) => strata[k].length)
+    .sort((x, y) => strata[x].length - strata[y].length);
   const picked = [];
   let left = max;
-  const order = ['flagged', 'chatter', 'dump'];
-  for (let round = 0; left > 0 && round < 3; round++) {
-    const quota = Math.ceil(left / (order.length - round));
-    for (const k of order) {
-      const take = strata[k].splice(0, round === 0 ? quota : left);
-      picked.push(...take);
-      left -= take.length;
-      if (left <= 0) break;
-    }
-  }
-  return shuffled(picked.slice(0, max), rand);
+  names.forEach((k, i) => {
+    const take = strata[k].splice(0, Math.min(strata[k].length, Math.ceil(left / (names.length - i))));
+    picked.push(...take);
+    left -= take.length;
+  });
+  return shuffled(picked, rand);
 }
 
 // ---- corpus --------------------------------------------------------------
 
 const LATEST = /(?:added|updated):\s*(\d{4}-\d{2}-\d{2})/g;
 
+// Same dates the ranker reads, including the legacy bare leading date.
 function ageDays(line, now) {
-  const ds = [...trailingMeta(line).matchAll(LATEST)].map((m) => m[1]).sort();
+  const meta = trailingMeta(line);
+  const ds = [...meta.matchAll(LATEST)].map((m) => m[1]);
+  const bare = meta.match(/^\s*(\d{4}-\d{2}-\d{2})/);
+  if (bare) ds.push(bare[1]);
+  ds.sort();
   const d = ds[ds.length - 1];
   return d ? Math.max(0, Math.round((now - Date.parse(`${d}T00:00:00Z`)) / 864e5)) : 60;
 }
@@ -145,8 +151,27 @@ const repoRoot = () => {
 
 export const isInside = (child, parent) => {
   const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 };
+
+// Resolve symlinks in the longest existing prefix of `p`, then re-append the
+// part that does not exist yet, so a not-yet-created output directory under a
+// symlinked ancestor is judged by where it would really land.
+export function realTarget(p) {
+  let cur = path.resolve(p);
+  const rest = [];
+  while (!fs.existsSync(cur)) {
+    const up = path.dirname(cur);
+    if (up === cur) break;
+    rest.unshift(path.basename(cur));
+    cur = up;
+  }
+  let real = cur;
+  try {
+    real = fs.realpathSync.native(cur);
+  } catch {}
+  return path.join(real, ...rest);
+}
 
 // ---- main ----------------------------------------------------------------
 
@@ -178,15 +203,35 @@ export function main(argv) {
   if (!o.out) throw new Error('--out <private directory> is required');
   const out = path.resolve(o.out);
   const root = repoRoot();
-  if (root && isInside(out, root))
-    throw new Error(`refusing to write inside the repository (${root}): gold data must stay private`);
+  if (root) {
+    const realRoot = realTarget(root);
+    if (isInside(out, root) || isInside(realTarget(out), realRoot))
+      throw new Error(`refusing to write inside the repository (${root}): gold data must stay private`);
+  }
   const days = positive(o.days, 'days', 30);
   const max = positive(o.max, 'max', 300);
   const seed = positive(o.seed, 'seed', 1);
 
-  const cand = path.join(out, 'messages.candidates.jsonl');
-  const corpusFile = path.join(out, 'corpus.jsonl');
-  const existing = [cand, corpusFile, path.join(out, 'messages.jsonl')].filter((f) => fs.existsSync(f));
+  let memoryHome = null;
+  if (!o['no-corpus']) {
+    memoryHome = path.resolve(o.memory || resolveHome());
+    if (o.memory && !(fs.existsSync(memoryHome) && fs.statSync(memoryHome).isDirectory()))
+      throw new Error(`--memory directory not found: ${memoryHome} (use --no-corpus to skip the corpus)`);
+  }
+
+  const names = ['messages.candidates.jsonl', 'corpus.jsonl', 'messages.jsonl', 'meta.json', 'LABELING.md'];
+  const targets = names.map((n) => path.join(out, n));
+  // A symlinked output file would redirect the write somewhere unchecked.
+  for (const f of targets) {
+    let st = null;
+    try {
+      st = fs.lstatSync(f);
+    } catch {}
+    if (st?.isSymbolicLink()) throw new Error(`refusing to write through a symlink: ${f}`);
+  }
+  const cand = targets[0];
+  const corpusFile = targets[1];
+  const existing = targets.filter((f) => fs.existsSync(f));
   if (existing.length && !o.force)
     throw new Error(`refusing to overwrite existing files (labels may live there): ${existing.join(', ')}; pass --force to replace`);
 
@@ -208,7 +253,9 @@ export function main(argv) {
   const picked = sample(unique, max, rng(seed));
 
   fs.mkdirSync(out, { recursive: true });
-  const now = Date.now();
+  // The corpus ages are measured against the same midnight meta.json stores,
+  // so the runner reconstructs each entry's added date exactly.
+  const now = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
   fs.writeFileSync(
     cand,
     picked
@@ -220,7 +267,7 @@ export function main(argv) {
   let corpusCount = 0;
   let corpusDropped = 0;
   if (!o['no-corpus']) {
-    const home = path.resolve(o.memory || resolveHome());
+    const home = memoryHome;
     if (fs.existsSync(home)) {
       const { rows, dropped: d } = corpusRows(home, now);
       corpusDropped = d;

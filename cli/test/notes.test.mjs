@@ -438,3 +438,13 @@ test('a failed add leaves no note or entry behind, and a retry saves cleanly', (
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(git(home, ['show', '--name-only', '--format=', 'HEAD']), /notes\/ttlfail\.md/);
 });
+
+test('attaching to a tracked note does not commit unrelated edits to it', () => {
+  const home = seeded();
+  addWithNote(home);
+  fs.appendFileSync(noteFile(home), 'unrelated local edit\n');
+  const b = run(['add', 'another rule that attaches to the same trt note', '--note', 'trt'], { amrHome: home });
+  assert.equal(b.status, 0, b.stderr);
+  assert.doesNotMatch(git(home, ['show', '--name-only', '--format=', 'HEAD']), /notes\/trt\.md/);
+  assert.match(git(home, ['status', '--porcelain']), /notes\/trt\.md/);
+});

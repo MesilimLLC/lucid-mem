@@ -216,8 +216,13 @@ export function prepareAddNote(home, flags) {
 // an existing one unchanged. Returns { files, status } for the commit.
 export function placeNote(home, slug, entryText, body) {
   const abs = notePath(home, slug);
-  // Always list the note path: on a retry it may be an untracked leftover of a failed add.
-  if (fs.existsSync(abs)) return { files: [noteRel(slug)], status: 'attached', ignoredBody: body !== null };
+  // An existing note is staged only when untracked (a leftover of a failed add,
+  // which a retry must commit). Staging a tracked note would also commit any
+  // unrelated edits made to it.
+  if (fs.existsSync(abs)) {
+    const tracked = git(home, ['ls-files', '--error-unmatch', '--', noteRel(slug)]).code === 0;
+    return { files: tracked ? [] : [noteRel(slug)], status: 'attached', ignoredBody: body !== null };
+  }
   const arch = archivedNotePath(home, slug);
   if (fs.existsSync(arch)) {
     restoreNote(home, slug);

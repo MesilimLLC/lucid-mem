@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   DEFAULT_TTL_DAYS,
   addDays,
+  setMetaExpires,
   commit,
   ensureRepo,
   git,
@@ -81,7 +82,13 @@ const metaDate = (line) => {
   return dates.length ? dates[dates.length - 1] : null;
 };
 
-const mdFiles = (home) => memoryFiles(home, { archive: true, dreams: true });
+// Live files first: dedupe keeps the first copy it sees, and an archived
+// or dreams/ copy must never remove a live entry.
+const mdFiles = (home) => {
+  const all = memoryFiles(home, { archive: true, dreams: true });
+  const late = (f) => /^(archive|dreams)\//.test(f);
+  return [...all.filter((f) => !late(f)), ...all.filter(late)];
+};
 
 // Files whose entries `amr context` injects: MEMORY.md plus projects/*.md.
 function injectableFiles(home) {
@@ -290,10 +297,7 @@ function printNoteHealth(n) {
 function renewedLine(line, usage, nowMs, cfg) {
   const u = usage[entryId(line)];
   if (!u || nowMs - u.last >= 90 * 864e5) return null;
-  return line.replace(
-    /expires:\s*\d{4}-\d{2}-\d{2}/,
-    `expires: ${addDays(numFlag(cfg.defaultTtlDays, DEFAULT_TTL_DAYS))}`
-  );
+  return setMetaExpires(line, addDays(numFlag(cfg.defaultTtlDays, DEFAULT_TTL_DAYS)));
 }
 
 // drop exact-duplicate bullets (keeping the first occurrence) and expired

@@ -344,3 +344,45 @@ test('a note named list is readable by name; a state entry with a note still exp
   const s = run(['add', 'PR 12 waits on review', '--kind', 'state', '--note', 'pr', '--body', '-'], { amrHome: home, input: BODY });
   assert.match(memLine(home, idOf(s)), /expires: /);
 });
+
+test('an archived copy never removes a live entry; renewal keeps a prose date', () => {
+  const home = seeded();
+  const text = 'Live rule that also sits in the archive with the same words';
+  const a = run(['add', text, '--file', 'topic'], { amrHome: home });
+  fs.mkdirSync(path.join(home, 'archive'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'archive', 'old.md'), `# Old\n- ${text} [added: 2020-01-01]\n`);
+  git(home, ['add', '-A']);
+  commitAll(home);
+  assert.equal(run(['dream', '--fix'], { amrHome: home }).status, 0);
+  assert.ok(read(path.join(home, 'topic.md')).includes(text));
+  assert.ok(idOf(a));
+
+  const id = idOf(addWithNote(home, ['--ttl', '30', '--new'], 'When logs show expires: 2000-01-01 then check [[clock]] skew'));
+  const mem = path.join(home, 'MEMORY.md');
+  fs.writeFileSync(mem, read(mem).replace(/; expires: [0-9-]+/, '; expires: 2020-01-01'));
+  commitAll(home);
+  run(['used', id], { amrHome: home });
+  assert.equal(run(['dream', '--fix'], { amrHome: home }).status, 0);
+  const line = memLine(home, id);
+  assert.ok(line.includes('show expires: 2000-01-01 then'), line);
+  assert.doesNotMatch(line, /; expires: 2020-01-01/);
+  assert.ok(read(noteFile(home)));
+});
+
+test('notes/<name> selects a note by name even when the name is an entry id', () => {
+  const home = seeded();
+  const id = idOf(run(['add', 'plain entry whose id will be reused as a note name'], { amrHome: home }));
+  const r = run(['add', 'rule whose note is named like an id', '--note', id, '--body', '-'], { amrHome: home, input: 'named body\n' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.notEqual(run(['note', id], { amrHome: home }).status, 0);
+  assert.match(run(['note', `notes/${id}`], { amrHome: home }).stdout, /named body/);
+});
+
+test('the note hint is charged against the context budget', async () => {
+  const { pickWithinBudget } = await import('../lib/rank.mjs');
+  const { renderEntry } = await import('../lib/core.mjs');
+  const line = '- short noted rule [added: 2026-12-01; note: notes/x; id: abcd]';
+  const rendered = renderEntry(line, null);
+  assert.ok(rendered.length > line.length, rendered);
+  assert.equal(pickWithinBudget([line], 5, 10_000, {}, () => false).chars, rendered.length);
+});

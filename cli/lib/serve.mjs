@@ -126,7 +126,7 @@ const TOOLS = [
   {
     name: 'memory_note',
     description:
-      'Read the long-form note behind an entry (entries with one show `(note: lucid note <id>)` in memory_context output). Pass the entry `id` or the note name.',
+      'Read the long-form note behind an entry (entries with one show `(note: lucid note <id>)` in memory_context output). Pass the entry `id`, or `notes/<name>` for a note by name (a bare name also works unless it looks like an entry id).',
     inputSchema: {
       type: 'object',
       properties: {

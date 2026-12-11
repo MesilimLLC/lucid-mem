@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   addDays,
+  setMetaExpires,
   commit,
   ensureRepo,
   entryKind,
@@ -236,6 +237,14 @@ export function reportPlacedNote(slug, info) {
   }
 }
 
+// commit() returns false both on failure and when nothing changed; only
+// changes left behind in these files count as a failure.
+function commitFailed(home, files, msg) {
+  if (commit(home, files, msg)) return null;
+  const left = git(home, ['status', '--porcelain', '--', ...files]).stdout.trim();
+  return left ? `could not commit ${files.join(', ')}; the change is on disk but uncommitted` : null;
+}
+
 // Move archive/notes/<slug>.md back to notes/, dropping `archived:`.
 function restoreNote(home, slug) {
   const arch = archivedNotePath(home, slug);
@@ -269,6 +278,10 @@ function fail(msg) {
 
 // Resolve an id or slug to a slug. Ids win when both could match.
 function resolveSlug(home, key) {
+  // notes/<name> always means the note by name, even when <name> also
+  // looks like (or is) an entry id.
+  const byName = /^notes\/(.+?)(\.md)?$/.exec(key);
+  if (byName) return checkSlug(byName[1]);
   if (ID_RE.test(key)) {
     const e = entryAt(home, key);
     if (e) {
@@ -335,7 +348,8 @@ function setNote(home, id, flags) {
       fs.writeFileSync(e.abs, e.lines.join('\n'));
       files.push(e.rel);
     }
-    commit(home, files, `Update note ${slug}`);
+    const failed = commitFailed(home, files, `Update note ${slug}`);
+    if (failed) return { error: failed };
     return { slug };
   });
   if (res.error) return fail(res.error);
@@ -350,9 +364,7 @@ function renewExpiry(home, line) {
   const text = line.replace(/^\s*-\s*/, '').replace(/\s*\[[^\]]*\]\s*$/, '');
   const ttl = ttlDays(text, loadConfig(home), entryKind(line));
   // Only inside the trailing [meta]: the entry's prose may itself mention expires:.
-  const meta = trailingMeta(line);
-  const at = line.lastIndexOf(meta);
-  return line.slice(0, at) + meta.replace(EXPIRES, `$1$2expires: ${addDays(ttl)}`) + line.slice(at + meta.length);
+  return setMetaExpires(line, addDays(ttl));
 }
 
 function attachNote(home, id, slug) {
@@ -371,7 +383,8 @@ function attachNote(home, id, slug) {
     e.lines[e.idx] = setNoteMeta(e.line, slug);
     fs.writeFileSync(e.abs, e.lines.join('\n'));
     files.push(e.rel);
-    commit(home, files, `Attach note ${slug} to ${id}`);
+    const failed = commitFailed(home, files, `Attach note ${slug} to ${id}`);
+    if (failed) return { error: failed };
     return { restored: files.length > 1 };
   });
   if (res.error) return fail(res.error);
@@ -388,7 +401,8 @@ function detachNote(home, id) {
     if (!slug) return { error: `entry ${id} has no note` };
     e.lines[e.idx] = setNoteMeta(e.line, null);
     fs.writeFileSync(e.abs, e.lines.join('\n'));
-    commit(home, [e.rel], `Detach note ${slug} from ${id}`);
+    const failed = commitFailed(home, [e.rel], `Detach note ${slug} from ${id}`);
+    if (failed) return { error: failed };
     return { slug };
   });
   if (res.error) return fail(res.error);

@@ -802,6 +802,10 @@ function addUnderLock(home, t, text, flags, cfg, created) {
     fs.mkdirSync(path.dirname(t.abs), { recursive: true });
     fs.writeFileSync(t.abs, `${t.title}\n`);
   }
+  // The note goes first: if writing it fails, nothing is saved and a retry
+  // starts clean. A note left by a later failure is only an orphan, which
+  // dream archives.
+  const note = flags.note ? placeNote(home, flags.note, text, flags.noteBody ?? null) : null;
   const id = newId(scanIds(home));
   insertEntry(t.abs, buildEntry(text, flags, t.proj, id, cfg), {
     beforeIndex: t.beforeIndex,
@@ -809,7 +813,6 @@ function addUnderLock(home, t, text, flags, cfg, created) {
   const files = [t.rel];
   if (created && addIndexLink(home, t.rel.replace(/\.md$/, '')))
     files.push('MEMORY.md');
-  const note = flags.note ? placeNote(home, flags.note, text, flags.noteBody ?? null) : null;
   if (note) files.push(...note.files);
   commit(home, files, `Remember ${text.slice(0, 50)}`);
   return { status: 'saved', id, note };

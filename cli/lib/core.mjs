@@ -363,6 +363,16 @@ export const isEntryLine = (l) => l.trim().startsWith('- ') && !isIndexLink(l);
 
 // The trailing [meta] group is the only place kind, expires and id are read
 // from: prose in an entry's text can say "expires:" without meaning it.
+// Set the expires: field of an entry's trailing [meta] (never a date in
+// its prose, never text inside another field). Unchanged when it has none.
+export function setMetaExpires(line, date) {
+  const meta = trailingMeta(line);
+  const re = /(^|;)(\s*)expires:\s*\d{4}-\d{2}-\d{2}/;
+  if (!re.test(meta)) return line;
+  const at = line.lastIndexOf(`[${meta}]`) + 1;
+  return line.slice(0, at) + meta.replace(re, `$1$2expires: ${date}`) + line.slice(at + meta.length);
+}
+
 export const trailingMeta = (line) =>
   (String(line).match(/\[([^[\]]*)\]\s*$/) || [])[1] || '';
 

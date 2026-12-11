@@ -16,6 +16,8 @@ import {
   normName,
   numFlag,
   trailingMeta,
+  isEntryLine,
+  memoryFiles,
 } from './core.mjs';
 import { entryId } from './ids.mjs';
 import { DEFAULT_BUDGET, loadUsage, scoreEntry } from './rank.mjs';
@@ -78,7 +80,7 @@ export function liveEntryLines(home, rel) {
       : lines.length;
   const out = [];
   for (let i = 0; i < end; i++)
-    if (lines[i].trim().startsWith('- ') && !lines[i].includes('[['))
+    if (isEntryLine(lines[i]))
       out.push(lines[i]);
   return out;
 }
@@ -86,17 +88,7 @@ export function liveEntryLines(home, rel) {
 // Every live entry across the repo (archive/ and dreams/ excluded), with
 // the file it lives in.
 export function allLiveEntries(home, { includeExpired = false } = {}) {
-  const files = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.git') continue;
-      const p = path.join(dir, e.name);
-      const rel = path.relative(home, p).split(path.sep).join('/');
-      if (e.isDirectory()) {
-        if (rel !== 'archive' && rel !== 'dreams') walk(p);
-      } else if (e.name.endsWith('.md')) files.push(rel);
-    }
-  })(home);
+  const files = memoryFiles(home);
   const out = [];
   for (const rel of files)
     for (const line of liveEntryLines(home, rel))

@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { entryKind, entryTokens, trailingMeta } from './core.mjs';
+import { entryKind, entryTokens, renderEntry, trailingMeta } from './core.mjs';
 import { entryId } from './ids.mjs';
 
 export const DEFAULT_BUDGET = 6000; // chars of entries, roughly 1.5k tokens
@@ -115,6 +115,13 @@ export function clipEntry(line, cap = FLOOR_ENTRY_CAP) {
 // always kept, clipped when they would not fit, so a section never
 // renders empty but also never exceeds the budget by more than the
 // floor cap allows.
+// Chars an entry costs in the digest. An entry with a note renders the
+// `(note: lucid note <id>)` hint in place of its note: field, which is
+// longer, so charge the rendered length.
+// Chars an entry costs in the digest: the line as the digest renders it
+// (usage date included), so the shared budget matches the output.
+const digestCost = (line, usage) => renderEntry(line, usage[entryId(line)]?.last ?? null).length;
+
 export function pickWithinBudget(arr, maxCount, budget, usage, isNoise, signal = null, now = Date.now()) {
   // One clock reading for the whole pass: per-entry Date.now() calls put
   // equal-score entries a millisecond apart, so ties broke by timing.
@@ -126,14 +133,16 @@ export function pickWithinBudget(arr, maxCount, budget, usage, isNoise, signal =
   let clipped = false;
   for (const r of ranked) {
     if (chosen.length >= maxCount) break;
-    if (chars + r.line.length > budget) {
+    let cost = digestCost(r.line, usage);
+    if (chars + cost > budget) {
       if (chosen.length >= MIN_PER_SECTION) continue;
       const line = clipEntry(r.line);
       clipped ||= line !== r.line;
       r.line = line;
+      cost = digestCost(line, usage);
     }
     chosen.push(r);
-    chars += r.line.length;
+    chars += cost;
   }
   chosen.sort((a, b) => a.i - b.i);
   return { items: chosen.map((r) => r.line), chars, clipped };

@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   DEFAULT_TTL_DAYS,
   addDays,
+  setMetaExpires,
   commit,
   ensureRepo,
   git,
@@ -10,9 +11,13 @@ import {
   loadConfig,
   numFlag,
   withLock,
+  isEntryLine,
+  isIndexLink,
+  memoryFiles,
 } from './core.mjs';
 import { backfillIds, entryId } from './ids.mjs';
 import { cmdTriage } from './triage.mjs';
+import { archiveOrphanNotes, noteHealth, noteRef, stripDanglingNotes } from './notes.mjs';
 import { loadUsage } from './rank.mjs';
 import {
   CONSOLIDATE_AT,
@@ -62,6 +67,9 @@ function atomicWrite(abs, data) {
   fs.renameSync(tmp, abs);
 }
 
+// Duplicate identity: the bullet text plus its note pointer.
+const dupKey = (line) => `${bulletText(line)}\0${noteRef(line) || ''}`;
+
 const bulletText = (line) =>
   line
     .trim()
@@ -77,19 +85,13 @@ const metaDate = (line) => {
   return dates.length ? dates[dates.length - 1] : null;
 };
 
-function mdFiles(home) {
-  const files = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.git') continue;
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.md'))
-        files.push(path.relative(home, p).replace(/\\/g, '/'));
-    }
-  })(home);
-  return files.sort();
-}
+// Live files first: dedupe keeps the first copy it sees, and an archived
+// or dreams/ copy must never remove a live entry.
+const mdFiles = (home) => {
+  const all = memoryFiles(home, { archive: true, dreams: true });
+  const late = (f) => /^(archive|dreams)\//.test(f);
+  return [...all.filter((f) => !late(f)), ...all.filter(late)];
+};
 
 // Files whose entries `amr context` injects: MEMORY.md plus projects/*.md.
 function injectableFiles(home) {
@@ -116,7 +118,7 @@ function collect(home) {
     lines.forEach((l, i) => {
       if (/^##\s+Index/.test(l)) inIndex = true;
       else if (/^#{1,2}\s/.test(l) && !/^##\s+Index/.test(l)) inIndex = false;
-      const link = l.match(/^-\s*\[\[([^\]]+)\]\]/);
+      const link = isIndexLink(l) && l.match(/^\s*-\s*\[\[([^\]]+)\]\]/);
       if (link) {
         if (rel === 'MEMORY.md' && inIndex) indexLinks.add(link[1]);
         return;
@@ -135,25 +137,36 @@ function collect(home) {
   return { entries, indexLinks };
 }
 
-export function analyze(home, { staleDays = 90, budget = 0 } = {}) {
+export function analyze(home, { staleDays = 90, budget = 0, cfg = {} } = {}) {
   const { entries, indexLinks } = collect(home);
   const files = mdFiles(home).filter((f) => f !== 'MEMORY.md');
   const cutoff = new Date(Date.now() - staleDays * 864e5)
     .toISOString()
     .slice(0, 10);
 
+  // Same identity as dedupeAndExpire: copies with different note pointers
+  // are not duplicates.
   const byNorm = new Map();
-  for (const e of entries)
-    byNorm.set(e.norm, [...(byNorm.get(e.norm) || []), e]);
+  for (const e of entries) {
+    const k = dupKey(e.raw);
+    byNorm.set(k, [...(byNorm.get(k) || []), e]);
+  }
   const exactDups = [...byNorm.values()].filter((g) => g.length > 1);
 
+  // Substring test on plain text, one representative per text: copies that
+  // differ only by note pointer are not "possible" duplicates either.
+  const byText = new Map();
+  for (const g of byNorm.values()) {
+    const t = bulletText(g[0].raw);
+    if (!byText.has(t)) byText.set(t, g[0]);
+  }
   const possibleDups = [];
-  const uniq = [...byNorm.keys()];
+  const uniq = [...byText.keys()];
   for (let i = 0; i < uniq.length; i++)
     for (let j = i + 1; j < uniq.length; j++) {
       const [a, b] = [uniq[i], uniq[j]];
       if (a.length > 15 && b.length > 15 && (a.includes(b) || b.includes(a)))
-        possibleDups.push([byNorm.get(a)[0], byNorm.get(b)[0]]);
+        possibleDups.push([byText.get(a), byText.get(b)]);
     }
 
   const stale = entries.filter(
@@ -212,6 +225,7 @@ export function analyze(home, { staleDays = 90, budget = 0 } = {}) {
     unindexedFiles: unindexed,
     fills,
     budget,
+    notes: noteHealth(home, cfg),
   };
 }
 
@@ -271,6 +285,25 @@ function printReport(report, home, staleDays) {
   report.unindexedFiles.forEach((f) => out(`    - ${f}`));
   if (report.entriesWithoutDate)
     out(`  entries missing 'added:' date: ${report.entriesWithoutDate}`);
+  printNoteHealth(report.notes);
+}
+
+// Note lines appear only when there is something to say, so repos
+// without notes see the same report as before.
+function printNoteHealth(n) {
+  if (!n) return;
+  if (n.orphans.length) {
+    out(`  orphan notes       : ${n.orphans.length} (no live entry points to them; --fix moves them to archive/notes/ unless an archived note of that name exists)`);
+    n.orphans.forEach((s) => out(`    - notes/${s}.md`));
+  }
+  if (n.dangling.length) {
+    out(`  dangling note refs : ${n.dangling.length} (--fix removes the pointer)`);
+    n.dangling.forEach((d) => out(`    - ${d.id ? `[id ${d.id}] ` : ''}${d.rel} → notes/${d.slug} (missing)`));
+  }
+  if (n.stale.length) {
+    out(`  notes to review    : ${n.stale.length} (not updated in ${n.reviewDays}d; still true? \`lucid note set <id> --body -\` with the refreshed note on stdin updates one)`);
+    n.stale.forEach((s) => out(`    - notes/${s.slug}.md (updated ${s.updated}; entries: ${s.ids.join(', ')})`));
+  }
 }
 
 // An expired entry that earned a recent `amr used` proved it is still
@@ -278,10 +311,9 @@ function printReport(report, home, staleDays) {
 function renewedLine(line, usage, nowMs, cfg) {
   const u = usage[entryId(line)];
   if (!u || nowMs - u.last >= 90 * 864e5) return null;
-  return line.replace(
-    /expires:\s*\d{4}-\d{2}-\d{2}/,
-    `expires: ${addDays(numFlag(cfg.defaultTtlDays, DEFAULT_TTL_DAYS))}`
-  );
+  const fresh = setMetaExpires(line, addDays(numFlag(cfg.defaultTtlDays, DEFAULT_TTL_DAYS)));
+  // Nothing was renewed (no expires: field): drop it rather than keep an expired line.
+  return fresh === line ? null : fresh;
 }
 
 // drop exact-duplicate bullets (keeping the first occurrence) and expired
@@ -298,7 +330,7 @@ function dedupeAndExpire(home, cfg, changed, touched) {
     let expiredRemoved = 0;
     let renewed = 0;
     for (const l of lines) {
-      if (l.trim().startsWith('- ') && !l.includes('[[')) {
+      if (isEntryLine(l)) {
         if (isExpired(l)) {
           const fresh = renewedLine(l, usage, nowMs, cfg);
           if (fresh) {
@@ -309,7 +341,9 @@ function dedupeAndExpire(home, cfg, changed, touched) {
           }
           continue;
         }
-        const n = bulletText(l);
+        // A copy with a different note pointer is not a duplicate: dropping
+        // it would orphan (and archive) the note.
+        const n = dupKey(l);
         if (seen.has(n)) {
           removed++;
           continue;
@@ -416,7 +450,7 @@ function compactFile(home, rel, keep, changed, touched) {
   const headEnd = idxAt >= 0 ? idxAt : lines.length;
   const bulletIdx = [];
   for (let i = 0; i < headEnd; i++)
-    if (lines[i].trim().startsWith('- ') && !lines[i].includes('[['))
+    if (isEntryLine(lines[i]))
       bulletIdx.push(i);
   if (bulletIdx.length <= keep) return;
   const move = new Set(bulletIdx.slice(0, bulletIdx.length - keep));
@@ -471,11 +505,20 @@ function commitFixes(home, changed, touched, tidies) {
 function applyFixes(home, cfg, report, flags) {
   const changed = [];
   const touched = new Set();
+  // Dangling pointers first: stripping one can make two copies identical, so
+  // dedupe and proposals must see the stripped lines.
+  stripDanglingNotes(home, noteHealth(home, cfg), changed, touched);
   dedupeAndExpire(home, cfg, changed, touched);
   const tidies = collectProposals(home, cfg, report, changed);
   assignIds(home, changed, touched);
   syncIndex(home, report, changed, touched);
+  // Recomputed, not report.notes, and after compaction: dedupeAndExpire
+  // and compactAll may renew, drop or archive entries, which changes what
+  // is orphaned.
   if (flags.compact) compactAll(home, flags, changed, touched);
+  // Orphans are judged last: dedupe and compaction may have renewed, dropped
+  // or archived the entries that pointed at them.
+  archiveOrphanNotes(home, noteHealth(home, cfg), changed, touched);
   return commitFixes(home, changed, touched, tidies);
 }
 
@@ -506,7 +549,7 @@ export function cmdDream(flags) {
       err(`${FRAMES[spinI++ % FRAMES.length]} ${suffix}`);
   };
   try {
-    const report = analyze(home, { staleDays, budget });
+    const report = analyze(home, { staleDays, budget, cfg });
     moon('dreaming…');
 
     if (flags.json) {

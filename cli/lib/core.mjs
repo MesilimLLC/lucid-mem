@@ -335,8 +335,44 @@ export const STATE_TTL_DAYS = 2;
 export const addDays = (days, from = new Date()) =>
   new Date(from.getTime() + days * 864e5).toISOString().slice(0, 10);
 
+// Every memory file: each .md under home except .git/, notes/ and
+// archive/notes/ (long-form notes hold no entries), and, unless asked,
+// archive/ and dreams/. Forward-slash relative paths, sorted.
+export function memoryFiles(home, { archive = false, dreams = false } = {}) {
+  const files = [];
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === '.git') continue;
+      const p = path.join(dir, e.name);
+      const rel = path.relative(home, p).split(path.sep).join('/');
+      if (e.isDirectory()) {
+        if (rel === 'notes' || rel === 'archive/notes') continue;
+        if (rel === 'archive' && !archive) continue;
+        if (rel === 'dreams' && !dreams) continue;
+        walk(p);
+      } else if (e.name.endsWith('.md')) files.push(rel);
+    }
+  })(home);
+  return files.sort();
+}
+
+// A bullet that is only a [[link]] is an Index line, not an entry. An
+// entry may still mention [[path]] in its text (SPEC "Cross-links").
+export const isIndexLink = (l) => /^\s*-\s*\[\[[^\]]+\]\]\s*$/.test(l);
+export const isEntryLine = (l) => l.trim().startsWith('- ') && !isIndexLink(l);
+
 // The trailing [meta] group is the only place kind, expires and id are read
 // from: prose in an entry's text can say "expires:" without meaning it.
+// Set the expires: field of an entry's trailing [meta] (never a date in
+// its prose, never text inside another field). Unchanged when it has none.
+export function setMetaExpires(line, date) {
+  const meta = trailingMeta(line);
+  const re = /(^|;)(\s*)expires:\s*\d{4}-\d{2}-\d{2}/;
+  if (!re.test(meta)) return line;
+  const at = line.lastIndexOf(`[${meta}]`) + 1;
+  return line.slice(0, at) + meta.replace(re, `$1$2expires: ${date}`) + line.slice(at + meta.length);
+}
+
 export const trailingMeta = (line) =>
   (String(line).match(/\[([^[\]]*)\]\s*$/) || [])[1] || '';
 
@@ -357,7 +393,7 @@ export function episodicHits(text) {
 
 // An entry is expired when its expires: date is before `now` (YYYY-MM-DD).
 export const isExpired = (line, now = today()) => {
-  const d = (trailingMeta(line).match(/expires:\s*(\d{4}-\d{2}-\d{2})/) || [])[1];
+  const d = (trailingMeta(line).match(/(?:^|;)\s*expires:\s*(\d{4}-\d{2}-\d{2})/) || [])[1];
   return !!d && d < now;
 };
 
@@ -408,6 +444,11 @@ export function renderEntry(line, usedAtMs = null) {
   fields = fields.map((f) => (/^\d{4}-\d{2}-\d{2}$/.test(f) ? `added: ${f}` : f));
   const verify = entryVerify(line);
   fields = fields.filter((f) => !/^verify:/.test(f));
+  // note: moves into the body as the command that opens it.
+  const note = (fields.find((f) => /^note:/.test(f)) || '').replace(/^note:\s*/, '');
+  fields = fields.filter((f) => !/^note:/.test(f));
+  const id = (fields.find((f) => /^id:/.test(f)) || '').replace(/^id:\s*/, '');
+  const noteTail = note ? ` (note: \`lucid note ${id || note.replace(/^notes\//, '')}\`)` : '';
   const dates = fields
     .map((f) => (f.match(/^(?:added|updated):\s*(\d{4}-\d{2}-\d{2})/) || [])[1])
     .filter(Boolean)
@@ -417,7 +458,7 @@ export function renderEntry(line, usedAtMs = null) {
     if (!dates.length || used > dates[dates.length - 1]) fields.push(`confirmed: ${used}`);
   }
   const tail = verify ? ` (verify: \`${verify}\`)` : '';
-  return `${body}${tail} [${fields.join('; ')}]`;
+  return `${body}${noteTail}${tail} [${fields.join('; ')}]`;
 }
 
 // Tokenize entry/prose text for overlap scoring: lowercase words of

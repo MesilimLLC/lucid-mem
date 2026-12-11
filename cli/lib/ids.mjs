@@ -16,6 +16,8 @@ import {
   trailingMeta,
   ttlDays,
   withLock,
+  isEntryLine,
+  memoryFiles,
 } from './core.mjs';
 import { drainReflections } from './pending.mjs';
 
@@ -27,21 +29,10 @@ const META_ID = /\bid:\s*([0-9a-f]{4,8})\b/;
 
 export const entryId = (line) => (trailingMeta(line).match(META_ID) || [])[1] || null;
 
-function memFiles(home) {
-  const files = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.git') continue;
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.md'))
-        files.push(path.relative(home, p).split(path.sep).join('/'));
-    }
-  })(home);
-  return files;
-}
+// Ids stay unique repo-wide, so archive/ and dreams/ count too.
+const memFiles = (home) => memoryFiles(home, { archive: true, dreams: true });
 
-const isEntry = (l) => l.trim().startsWith('- ') && !l.includes('[[');
+const isEntry = isEntryLine;
 
 export function scanIds(home) {
   const ids = new Set();
@@ -146,7 +137,7 @@ export function cmdDelete(id) {
 // amr supersede <id> ["replacement"] — retire an entry. The old line moves
 // to archive/superseded.md (searchable, never injected); an optional
 // replacement is saved in the same file with `supersedes: <id>`.
-export function cmdSupersede(id, text) {
+export function cmdSupersede(id, text, flags = {}) {
   const home = ensureRepo();
   if (!ID_RE.test(id)) throw new Error('usage: lucid supersede <id> ["replacement text"]');
   const result = withLock(home, () => {
@@ -168,6 +159,9 @@ export function cmdSupersede(id, text) {
       // The check command describes the thing, not the wording: it carries over.
       const verify = (trailingMeta(old).match(/verify:\s*([^;]*)/) || [])[1];
       if (verify) meta.push(`verify: ${verify.trim()}`);
+      // The note explains the thing, like verify: it carries over unless --no-note.
+      const note = (trailingMeta(old).match(/(?:^|;)\s*note:\s*(notes\/[a-z0-9][a-z0-9-]{0,63})\s*(?=;|$)/) || [])[1];
+      if (note && !flags['no-note']) meta.push(`note: ${note.trim()}`);
       if (proj) meta.push(`project: ${proj.trim()}`);
       meta.push(`supersedes: ${id}`, `id: ${newid}`);
       lines[hit.line] = `- ${text.replace(/\s+/g, ' ').trim()} [${meta.join('; ')}]`;

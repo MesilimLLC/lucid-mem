@@ -388,3 +388,64 @@ export function cmdNote(pos, flags = {}) {
   if (sub === 'detach') return detachNote(home, args[0]);
   return showNote(home, sub);
 }
+
+// --- dream: note health -------------------------------------------------
+
+// Orphans (no live entry points at them), dangling pointers (an entry
+// names a note that exists neither in notes/ nor archive/notes/), and
+// notes not updated in cfg.noteReviewDays (default 180) days. Age is only
+// ever reported: a durable note is never archived for being old.
+export function noteHealth(home, cfg = {}) {
+  const live = allLiveEntries(home);
+  const bySlug = new Map();
+  for (const e of live) {
+    const slug = noteRef(e.line);
+    if (slug) bySlug.set(slug, [...(bySlug.get(slug) || []), e]);
+  }
+  const slugs = listNoteSlugs(home);
+  const orphans = slugs.filter((s) => !bySlug.has(s));
+  const dangling = [];
+  for (const [slug, es] of bySlug)
+    if (!fs.existsSync(notePath(home, slug)) && !fs.existsSync(archivedNotePath(home, slug)))
+      for (const e of es) dangling.push({ rel: e.rel, line: e.line, slug, id: entryId(e.line) });
+  const days = Number.isFinite(cfg.noteReviewDays) ? cfg.noteReviewDays : 180;
+  const cutoff = addDays(-days);
+  const stale = [];
+  for (const slug of slugs) {
+    if (!bySlug.has(slug)) continue;
+    const { fm } = readNote(home, slug);
+    const updated = fmGet(fm, 'updated') || fmGet(fm, 'created');
+    if (updated && updated < cutoff)
+      stale.push({ slug, updated, ids: bySlug.get(slug).map((e) => entryId(e.line) || '?') });
+  }
+  return { orphans, dangling, stale, reviewDays: days };
+}
+
+// dream --fix: archive orphan notes, strip dangling pointers. Stale notes
+// are left alone.
+export function fixNotes(home, health, changed, touched) {
+  for (const slug of health.orphans) {
+    const { fm, body } = parseNote(fs.readFileSync(notePath(home, slug), 'utf8'));
+    const arch = archivedNotePath(home, slug);
+    fs.mkdirSync(path.dirname(arch), { recursive: true });
+    const kept = fm.filter(([k]) => k !== 'archived');
+    fs.writeFileSync(arch, formatNote([...kept, ['archived', today()]], body));
+    fs.unlinkSync(notePath(home, slug));
+    touched.add(noteRel(slug));
+    touched.add(archivedNoteRel(slug));
+  }
+  if (health.orphans.length)
+    changed.push(`archived ${health.orphans.length} orphan note(s) to archive/notes/`);
+  let stripped = 0;
+  for (const d of health.dangling) {
+    const abs = path.join(home, d.rel);
+    const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
+    const i = lines.indexOf(d.line);
+    if (i < 0) continue;
+    lines[i] = setNoteMeta(lines[i], null);
+    fs.writeFileSync(abs, lines.join('\n'));
+    touched.add(d.rel);
+    stripped++;
+  }
+  if (stripped) changed.push(`removed ${stripped} pointer(s) to missing notes`);
+}

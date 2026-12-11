@@ -1,6 +1,6 @@
 # Design: long-form notes attached to entries
 
-Status: draft, 2026-12-10. Not implemented.
+Status: phases 0–3 implemented on 2026-12-10 (recall over notes and peer resolution, phase 4, not yet). Entries with a note are durable unless `--ttl` is given (open question 4 settled that way).
 
 ## Problem
 

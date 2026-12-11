@@ -41,6 +41,9 @@ test('bullets inside notes/ are not entries: ids, index and dream leave them alo
   fs.writeFileSync(note, NOTE_BODY);
   git(home, ['add', 'notes/x.md']);
   commitAll(home);
+  // A referring entry, so dream --fix doesn't archive it as an orphan (phase 3).
+  const id = run(['add', 'entry that points at the hand-written note'], { amrHome: home }).stdout.match(/\[id ([0-9a-f]{4})\]/)[1];
+  assert.equal(run(['note', 'attach', id, 'x'], { amrHome: home }).status, 0);
 
   assert.equal(run(['ids'], { amrHome: home }).status, 0);
   assert.equal(read(note), NOTE_BODY);
@@ -189,4 +192,55 @@ test('update keeps note:, supersede carries it, --no-note drops it', () => {
   assert.equal(s2.status, 0, s2.stderr);
   const id3 = s2.stdout.match(/→ ([0-9a-f]{4})/)[1];
   assert.doesNotMatch(memLine(home, id3), /note:/);
+});
+
+// --- phase 3: dream reports and fixes ---------------------------------------
+
+test('dream archives a note whose only entry expired; note attach restores it', () => {
+  const home = seeded();
+  const id = idOf(addWithNote(home, ['--ttl', '30']));
+  const mem = path.join(home, 'MEMORY.md');
+  fs.writeFileSync(mem, read(mem).replace(/expires: [0-9-]+/, 'expires: 2020-01-01'));
+  commitAll(home);
+
+  const r = run(['dream'], { amrHome: home });
+  assert.match(r.stdout, /orphan notes\s*: 1/);
+  const d = run(['dream', '--fix'], { amrHome: home });
+  assert.equal(d.status, 0, d.stderr);
+  assert.match(d.stdout, /archived 1 orphan note/);
+  assert.equal(read(noteFile(home)), null);
+  const arch = path.join(home, 'archive', 'notes', 'trt.md');
+  assert.match(read(arch), /^archived: \d{4}-\d{2}-\d{2}$/m);
+  assert.equal(git(home, ['status', '--porcelain']), '');
+  assert.match(run(['search', 'RSS climbing'], { amrHome: home }).stdout, /archive\/notes\/trt\.md/);
+
+  const b = run(['add', 'a new rule that needs the old trt reasoning back'], { amrHome: home });
+  const at = run(['note', 'attach', idOf(b), 'trt'], { amrHome: home });
+  assert.equal(at.status, 0, at.stderr);
+  assert.match(at.stdout, /restored from archive/);
+  assert.match(read(noteFile(home)), /RSS climbing/);
+  assert.doesNotMatch(read(noteFile(home)), /^archived:/m);
+  assert.equal(read(arch), null);
+  assert.ok(id);
+});
+
+test('dream strips a pointer to a missing note and reports old notes without touching them', () => {
+  const home = seeded();
+  const id = idOf(addWithNote(home));
+  const id2 = idOf(addWithNote(home, ['--new'], 'A second rule about stale reasoning in engine builds', 'old'));
+  fs.rmSync(noteFile(home));
+  const old = noteFile(home, 'old');
+  fs.writeFileSync(old, read(old).replace(/^(created|updated): .*$/gm, '$1: 2020-01-01'));
+  git(home, ['add', '-A']);
+  commitAll(home);
+
+  const r = run(['dream'], { amrHome: home });
+  assert.match(r.stdout, /dangling note refs : 1/);
+  assert.match(r.stdout, new RegExp(`notes to review\\s*: 1[\\s\\S]*notes/old\\.md \\(updated 2020-01-01; entries: ${id2}\\)`));
+  const before = read(old);
+  const d = run(['dream', '--fix'], { amrHome: home });
+  assert.equal(d.status, 0, d.stderr);
+  assert.match(d.stdout, /removed 1 pointer/);
+  assert.doesNotMatch(memLine(home, id), /note:/);
+  assert.equal(read(old), before);
 });

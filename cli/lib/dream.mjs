@@ -15,6 +15,7 @@ import {
 } from './core.mjs';
 import { backfillIds, entryId } from './ids.mjs';
 import { cmdTriage } from './triage.mjs';
+import { fixNotes, noteHealth } from './notes.mjs';
 import { loadUsage } from './rank.mjs';
 import {
   CONSOLIDATE_AT,
@@ -125,7 +126,7 @@ function collect(home) {
   return { entries, indexLinks };
 }
 
-export function analyze(home, { staleDays = 90, budget = 0 } = {}) {
+export function analyze(home, { staleDays = 90, budget = 0, cfg = {} } = {}) {
   const { entries, indexLinks } = collect(home);
   const files = mdFiles(home).filter((f) => f !== 'MEMORY.md');
   const cutoff = new Date(Date.now() - staleDays * 864e5)
@@ -202,6 +203,7 @@ export function analyze(home, { staleDays = 90, budget = 0 } = {}) {
     unindexedFiles: unindexed,
     fills,
     budget,
+    notes: noteHealth(home, cfg),
   };
 }
 
@@ -261,6 +263,25 @@ function printReport(report, home, staleDays) {
   report.unindexedFiles.forEach((f) => out(`    - ${f}`));
   if (report.entriesWithoutDate)
     out(`  entries missing 'added:' date: ${report.entriesWithoutDate}`);
+  printNoteHealth(report.notes);
+}
+
+// Note lines appear only when there is something to say, so repos
+// without notes see the same report as before.
+function printNoteHealth(n) {
+  if (!n) return;
+  if (n.orphans.length) {
+    out(`  orphan notes       : ${n.orphans.length} (no live entry points to them; --fix moves them to archive/notes/)`);
+    n.orphans.forEach((s) => out(`    - notes/${s}.md`));
+  }
+  if (n.dangling.length) {
+    out(`  dangling note refs : ${n.dangling.length} (--fix removes the pointer)`);
+    n.dangling.forEach((d) => out(`    - ${d.id ? `[id ${d.id}] ` : ''}${d.rel} → notes/${d.slug} (missing)`));
+  }
+  if (n.stale.length) {
+    out(`  notes to review    : ${n.stale.length} (not updated in ${n.reviewDays}d; still true? \`lucid note set <id>\` refreshes one)`);
+    n.stale.forEach((s) => out(`    - notes/${s.slug}.md (updated ${s.updated}; entries: ${s.ids.join(', ')})`));
+  }
 }
 
 // An expired entry that earned a recent `amr used` proved it is still
@@ -465,6 +486,7 @@ function applyFixes(home, cfg, report, flags) {
   const tidies = collectProposals(home, cfg, report, changed);
   assignIds(home, changed, touched);
   syncIndex(home, report, changed, touched);
+  if (report.notes) fixNotes(home, report.notes, changed, touched);
   if (flags.compact) compactAll(home, flags, changed, touched);
   return commitFixes(home, changed, touched, tidies);
 }
@@ -496,7 +518,7 @@ export function cmdDream(flags) {
       err(`${FRAMES[spinI++ % FRAMES.length]} ${suffix}`);
   };
   try {
-    const report = analyze(home, { staleDays, budget });
+    const report = analyze(home, { staleDays, budget, cfg });
     moon('dreaming…');
 
     if (flags.json) {

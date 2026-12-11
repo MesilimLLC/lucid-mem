@@ -23,6 +23,7 @@ import {
   looksSecret,
   numFlag,
   withLock,
+  isEntryLine,
 } from './core.mjs';
 import { entryId } from './ids.mjs';
 import { resolveJudge, runJudge } from './judge.mjs';
@@ -67,7 +68,7 @@ export function triageCandidates(home) {
     const { lines, end } = liveLines(home, rel);
     for (let i = 0; i < end; i++) {
       const l = lines[i];
-      if (!l.trim().startsWith('- ') || l.includes('[[')) continue;
+      if (!isEntryLine(l)) continue;
       if (entryKind(l) || isExpired(l)) continue;
       const text = entryText(l);
       if (!episodicHits(text).length) continue;

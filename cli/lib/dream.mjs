@@ -10,6 +10,7 @@ import {
   loadConfig,
   numFlag,
   withLock,
+  isEntryLine,
 } from './core.mjs';
 import { backfillIds, entryId } from './ids.mjs';
 import { cmdTriage } from './triage.mjs';
@@ -298,7 +299,7 @@ function dedupeAndExpire(home, cfg, changed, touched) {
     let expiredRemoved = 0;
     let renewed = 0;
     for (const l of lines) {
-      if (l.trim().startsWith('- ') && !l.includes('[[')) {
+      if (isEntryLine(l)) {
         if (isExpired(l)) {
           const fresh = renewedLine(l, usage, nowMs, cfg);
           if (fresh) {
@@ -416,7 +417,7 @@ function compactFile(home, rel, keep, changed, touched) {
   const headEnd = idxAt >= 0 ? idxAt : lines.length;
   const bulletIdx = [];
   for (let i = 0; i < headEnd; i++)
-    if (lines[i].trim().startsWith('- ') && !lines[i].includes('[['))
+    if (isEntryLine(lines[i]))
       bulletIdx.push(i);
   if (bulletIdx.length <= keep) return;
   const move = new Set(bulletIdx.slice(0, bulletIdx.length - keep));

@@ -16,6 +16,7 @@ import {
   normName,
   numFlag,
   trailingMeta,
+  isEntryLine,
 } from './core.mjs';
 import { entryId } from './ids.mjs';
 import { DEFAULT_BUDGET, loadUsage, scoreEntry } from './rank.mjs';
@@ -78,7 +79,7 @@ export function liveEntryLines(home, rel) {
       : lines.length;
   const out = [];
   for (let i = 0; i < end; i++)
-    if (lines[i].trim().startsWith('- ') && !lines[i].includes('[['))
+    if (isEntryLine(lines[i]))
       out.push(lines[i]);
   return out;
 }

@@ -16,6 +16,7 @@ import {
   trailingMeta,
   ttlDays,
   withLock,
+  isEntryLine,
 } from './core.mjs';
 import { drainReflections } from './pending.mjs';
 
@@ -41,7 +42,7 @@ function memFiles(home) {
   return files;
 }
 
-const isEntry = (l) => l.trim().startsWith('- ') && !l.includes('[[');
+const isEntry = isEntryLine;
 
 export function scanIds(home) {
   const ids = new Set();

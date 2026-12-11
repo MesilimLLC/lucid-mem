@@ -335,6 +335,11 @@ export const STATE_TTL_DAYS = 2;
 export const addDays = (days, from = new Date()) =>
   new Date(from.getTime() + days * 864e5).toISOString().slice(0, 10);
 
+// A bullet that is only a [[link]] is an Index line, not an entry. An
+// entry may still mention [[path]] in its text (SPEC "Cross-links").
+export const isIndexLink = (l) => /^\s*-\s*\[\[[^\]]+\]\]\s*$/.test(l);
+export const isEntryLine = (l) => l.trim().startsWith('- ') && !isIndexLink(l);
+
 // The trailing [meta] group is the only place kind, expires and id are read
 // from: prose in an entry's text can say "expires:" without meaning it.
 export const trailingMeta = (line) =>

@@ -254,3 +254,35 @@ test('rank: the work-signal boost is real scoring, not a token hack', async () =
   assert.equal(scoreEntry(line, {}, () => false, now, new Set(['zzz'])), base);
   assert.equal(scoreEntry(line, {}, () => false, now, new Set(['mem'])), base);
 });
+
+// SPEC "Cross-links": an entry may mention [[path]] in its text. Only a
+// bullet that is nothing but a link is an Index line.
+test('an entry containing a [[link]] is a full entry: used, supersede, ids, expiry', () => {
+  const home = seeded();
+  const a = run(['add', 'Priya owns pricing for the billing launch; see [[team_structure]].'], { amrHome: home });
+  assert.equal(a.status, 0, a.stderr);
+  const id = idOf(a);
+  assert.match(run(['used', id], { amrHome: home }).stdout, new RegExp(`marked used: ${id}`));
+  assert.match(run(['ids'], { amrHome: home }).stdout, /0|no|already/i);
+  const s = run(['supersede', id, 'Priya and Omar own pricing; see [[team_structure]].'], { amrHome: home });
+  assert.equal(s.status, 0, s.stderr);
+  assert.match(s.stdout, new RegExp(`superseded ${id}`));
+
+  const mem = path.join(home, 'MEMORY.md');
+  fs.writeFileSync(mem, read(mem).replace(/expires: [0-9-]+/g, 'expires: 2020-01-01'));
+  const d = run(['dream', '--fix'], { amrHome: home });
+  assert.equal(d.status, 0, d.stderr);
+  assert.match(d.stdout, /dropped 1 expired entry/);
+  assert.doesNotMatch(read(mem), /Omar/);
+});
+
+test('an Index line that is only a [[link]] is still not an entry', () => {
+  const home = seeded();
+  run(['add', 'topic note kappa', '--file', 'pitfalls'], { amrHome: home });
+  const mem = path.join(home, 'MEMORY.md');
+  assert.match(read(mem), /^- \[\[pitfalls\]\]$/m);
+  run(['ids'], { amrHome: home });
+  assert.match(read(mem), /^- \[\[pitfalls\]\]$/m);
+  assert.equal(run(['dream', '--fix'], { amrHome: home }).status, 0);
+  assert.match(read(mem), /^- \[\[pitfalls\]\]$/m);
+});

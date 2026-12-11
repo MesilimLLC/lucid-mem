@@ -393,7 +393,7 @@ export function episodicHits(text) {
 
 // An entry is expired when its expires: date is before `now` (YYYY-MM-DD).
 export const isExpired = (line, now = today()) => {
-  const d = (trailingMeta(line).match(/expires:\s*(\d{4}-\d{2}-\d{2})/) || [])[1];
+  const d = (trailingMeta(line).match(/(?:^|;)\s*expires:\s*(\d{4}-\d{2}-\d{2})/) || [])[1];
   return !!d && d < now;
 };
 

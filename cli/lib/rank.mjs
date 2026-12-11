@@ -118,8 +118,9 @@ export function clipEntry(line, cap = FLOOR_ENTRY_CAP) {
 // Chars an entry costs in the digest. An entry with a note renders the
 // `(note: lucid note <id>)` hint in place of its note: field, which is
 // longer, so charge the rendered length.
-const digestCost = (line) =>
-  /(^|;)\s*note:/.test(trailingMeta(line)) ? Math.max(line.length, renderEntry(line, null).length) : line.length;
+// Chars an entry costs in the digest: the line as the digest renders it
+// (usage date included), so the shared budget matches the output.
+const digestCost = (line, usage) => renderEntry(line, usage[entryId(line)]?.last ?? null).length;
 
 export function pickWithinBudget(arr, maxCount, budget, usage, isNoise, signal = null, now = Date.now()) {
   // One clock reading for the whole pass: per-entry Date.now() calls put
@@ -132,14 +133,16 @@ export function pickWithinBudget(arr, maxCount, budget, usage, isNoise, signal =
   let clipped = false;
   for (const r of ranked) {
     if (chosen.length >= maxCount) break;
-    if (chars + digestCost(r.line) > budget) {
+    let cost = digestCost(r.line, usage);
+    if (chars + cost > budget) {
       if (chosen.length >= MIN_PER_SECTION) continue;
       const line = clipEntry(r.line);
       clipped ||= line !== r.line;
       r.line = line;
+      cost = digestCost(line, usage);
     }
     chosen.push(r);
-    chars += digestCost(r.line);
+    chars += cost;
   }
   chosen.sort((a, b) => a.i - b.i);
   return { items: chosen.map((r) => r.line), chars, clipped };

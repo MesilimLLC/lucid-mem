@@ -17,7 +17,7 @@ import {
 } from './core.mjs';
 import { backfillIds, entryId } from './ids.mjs';
 import { cmdTriage } from './triage.mjs';
-import { fixNotes, noteHealth, noteRef } from './notes.mjs';
+import { archiveOrphanNotes, noteHealth, noteRef, stripDanglingNotes } from './notes.mjs';
 import { loadUsage } from './rank.mjs';
 import {
   CONSOLIDATE_AT,
@@ -153,13 +153,20 @@ export function analyze(home, { staleDays = 90, budget = 0, cfg = {} } = {}) {
   }
   const exactDups = [...byNorm.values()].filter((g) => g.length > 1);
 
+  // Substring test on plain text, one representative per text: copies that
+  // differ only by note pointer are not "possible" duplicates either.
+  const byText = new Map();
+  for (const g of byNorm.values()) {
+    const t = bulletText(g[0].raw);
+    if (!byText.has(t)) byText.set(t, g[0]);
+  }
   const possibleDups = [];
-  const uniq = [...byNorm.keys()];
+  const uniq = [...byText.keys()];
   for (let i = 0; i < uniq.length; i++)
     for (let j = i + 1; j < uniq.length; j++) {
       const [a, b] = [uniq[i], uniq[j]];
       if (a.length > 15 && b.length > 15 && (a.includes(b) || b.includes(a)))
-        possibleDups.push([byNorm.get(a)[0], byNorm.get(b)[0]]);
+        possibleDups.push([byText.get(a), byText.get(b)]);
     }
 
   const stale = entries.filter(
@@ -304,7 +311,9 @@ function printNoteHealth(n) {
 function renewedLine(line, usage, nowMs, cfg) {
   const u = usage[entryId(line)];
   if (!u || nowMs - u.last >= 90 * 864e5) return null;
-  return setMetaExpires(line, addDays(numFlag(cfg.defaultTtlDays, DEFAULT_TTL_DAYS)));
+  const fresh = setMetaExpires(line, addDays(numFlag(cfg.defaultTtlDays, DEFAULT_TTL_DAYS)));
+  // Nothing was renewed (no expires: field): drop it rather than keep an expired line.
+  return fresh === line ? null : fresh;
 }
 
 // drop exact-duplicate bullets (keeping the first occurrence) and expired
@@ -496,6 +505,9 @@ function commitFixes(home, changed, touched, tidies) {
 function applyFixes(home, cfg, report, flags) {
   const changed = [];
   const touched = new Set();
+  // Dangling pointers first: stripping one can make two copies identical, so
+  // dedupe and proposals must see the stripped lines.
+  stripDanglingNotes(home, noteHealth(home, cfg), changed, touched);
   dedupeAndExpire(home, cfg, changed, touched);
   const tidies = collectProposals(home, cfg, report, changed);
   assignIds(home, changed, touched);
@@ -504,8 +516,9 @@ function applyFixes(home, cfg, report, flags) {
   // and compactAll may renew, drop or archive entries, which changes what
   // is orphaned.
   if (flags.compact) compactAll(home, flags, changed, touched);
-  // Stripping a dangling pointer can make two copies identical: dedupe again.
-  if (fixNotes(home, noteHealth(home, cfg), changed, touched)) dedupeAndExpire(home, cfg, changed, touched);
+  // Orphans are judged last: dedupe and compaction may have renewed, dropped
+  // or archived the entries that pointed at them.
+  archiveOrphanNotes(home, noteHealth(home, cfg), changed, touched);
   return commitFixes(home, changed, touched, tidies);
 }
 

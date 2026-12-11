@@ -799,6 +799,10 @@ function addUnderLock(home, t, text, flags, cfg, created) {
     const similar = similarLiveEntry(home, t, text);
     if (similar) return { status: 'similar', similar };
   }
+  // Build the entry before any write: a bad flag (e.g. an out-of-range --ttl)
+  // must fail here, not after a note or topic file is already on disk.
+  const id = newId(scanIds(home));
+  const entryLine = buildEntry(text, flags, t.proj, id, cfg);
   if (created) {
     fs.mkdirSync(path.dirname(t.abs), { recursive: true });
     fs.writeFileSync(t.abs, `${t.title}\n`);
@@ -807,12 +811,13 @@ function addUnderLock(home, t, text, flags, cfg, created) {
   // starts clean. A note left by a later failure is only an orphan, which
   // dream archives.
   const note = flags.note ? placeNote(home, flags.note, text, flags.noteBody ?? null) : null;
-  const id = newId(scanIds(home));
-  insertEntry(t.abs, buildEntry(text, flags, t.proj, id, cfg), {
+  insertEntry(t.abs, entryLine, {
     beforeIndex: t.beforeIndex,
   });
   const files = [t.rel];
-  if (created && addIndexLink(home, t.rel.replace(/\.md$/, '')))
+  // addIndexLink is idempotent, so a retry still indexes a topic file that an
+  // earlier, failed attempt created.
+  if (t.rel !== 'MEMORY.md' && addIndexLink(home, t.rel.replace(/\.md$/, '')))
     files.push('MEMORY.md');
   if (note) files.push(...note.files);
   commit(home, files, `Remember ${text.slice(0, 50)}`);

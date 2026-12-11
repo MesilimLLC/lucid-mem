@@ -417,3 +417,24 @@ test('dream --fix dedupes copies that become identical once a dangling pointer i
   assert.equal(run(['dream', '--fix'], { amrHome: home }).status, 0);
   assert.equal(read(topic).split('\n').filter((l) => l.includes(text)).length, 1);
 });
+
+test('a date inside a verify: command is not an expiry; dream keeps the entry', () => {
+  const home = seeded();
+  const r = run(['add', 'rule whose verify command mentions an old date', '--durable', '--verify', "grep 'expires: 2000-01-01' app.log"], { amrHome: home });
+  assert.equal(r.status, 0, r.stderr);
+  const id = idOf(r);
+  assert.equal(run(['dream', '--fix'], { amrHome: home }).status, 0);
+  assert.ok(memLine(home, id), 'entry was dropped');
+});
+
+test('a failed add leaves no note or entry behind, and a retry saves cleanly', () => {
+  const home = seeded();
+  const text = 'rule that cannot be saved with an absurd ttl';
+  const bad = run(['add', text, '--note', 'ttlfail', '--body', '-', '--ttl', '999999999'], { amrHome: home, input: BODY });
+  assert.notEqual(bad.status, 0);
+  assert.equal(read(noteFile(home, 'ttlfail')), null);
+  assert.doesNotMatch(read(path.join(home, 'MEMORY.md')), /absurd ttl/);
+  const ok = run(['add', text, '--note', 'ttlfail', '--body', '-'], { amrHome: home, input: BODY });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(git(home, ['show', '--name-only', '--format=', 'HEAD']), /notes\/ttlfail\.md/);
+});

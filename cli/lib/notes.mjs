@@ -216,7 +216,8 @@ export function prepareAddNote(home, flags) {
 // an existing one unchanged. Returns { files, status } for the commit.
 export function placeNote(home, slug, entryText, body) {
   const abs = notePath(home, slug);
-  if (fs.existsSync(abs)) return { files: [], status: 'attached', ignoredBody: body !== null };
+  // Always list the note path: on a retry it may be an untracked leftover of a failed add.
+  if (fs.existsSync(abs)) return { files: [noteRel(slug)], status: 'attached', ignoredBody: body !== null };
   const arch = archivedNotePath(home, slug);
   if (fs.existsSync(arch)) {
     restoreNote(home, slug);
@@ -241,7 +242,9 @@ export function reportPlacedNote(slug, info) {
 // changes left behind in these files count as a failure.
 function commitFailed(home, files, msg) {
   if (commit(home, files, msg)) return null;
-  const left = git(home, ['status', '--porcelain', '--', ...files]).stdout.trim();
+  // --ignored: an ignored path never shows in a plain status, and a note git
+  // refused to stage is exactly that case.
+  const left = git(home, ['status', '--porcelain', '--ignored', '--', ...files]).stdout.trim();
   return left ? `could not commit ${files.join(', ')}; the change is on disk but uncommitted` : null;
 }
 
@@ -455,7 +458,7 @@ export function noteHealth(home, cfg = {}) {
 
 // dream --fix: archive orphan notes, strip dangling pointers. Stale notes
 // are left alone.
-export function fixNotes(home, health, changed, touched) {
+export function archiveOrphanNotes(home, health, changed, touched) {
   let archived = 0;
   for (const slug of health.orphans) {
     const arch = archivedNotePath(home, slug);
@@ -474,6 +477,9 @@ export function fixNotes(home, health, changed, touched) {
     archived++;
   }
   if (archived) changed.push(`archived ${archived} orphan note(s) to archive/notes/`);
+}
+
+export function stripDanglingNotes(home, health, changed, touched) {
   let stripped = 0;
   for (const d of health.dangling) {
     const abs = path.join(home, d.rel);

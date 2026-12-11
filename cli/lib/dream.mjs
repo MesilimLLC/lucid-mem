@@ -11,11 +11,12 @@ import {
   numFlag,
   withLock,
   isEntryLine,
+  isIndexLink,
   memoryFiles,
 } from './core.mjs';
 import { backfillIds, entryId } from './ids.mjs';
 import { cmdTriage } from './triage.mjs';
-import { fixNotes, noteHealth } from './notes.mjs';
+import { fixNotes, noteHealth, noteRef } from './notes.mjs';
 import { loadUsage } from './rank.mjs';
 import {
   CONSOLIDATE_AT,
@@ -107,7 +108,7 @@ function collect(home) {
     lines.forEach((l, i) => {
       if (/^##\s+Index/.test(l)) inIndex = true;
       else if (/^#{1,2}\s/.test(l) && !/^##\s+Index/.test(l)) inIndex = false;
-      const link = l.match(/^-\s*\[\[([^\]]+)\]\]/);
+      const link = isIndexLink(l) && l.match(/^\s*-\s*\[\[([^\]]+)\]\]/);
       if (link) {
         if (rel === 'MEMORY.md' && inIndex) indexLinks.add(link[1]);
         return;
@@ -279,7 +280,7 @@ function printNoteHealth(n) {
     n.dangling.forEach((d) => out(`    - ${d.id ? `[id ${d.id}] ` : ''}${d.rel} → notes/${d.slug} (missing)`));
   }
   if (n.stale.length) {
-    out(`  notes to review    : ${n.stale.length} (not updated in ${n.reviewDays}d; still true? \`lucid note set <id>\` refreshes one)`);
+    out(`  notes to review    : ${n.stale.length} (not updated in ${n.reviewDays}d; still true? \`lucid note set <id> --body -\` with the refreshed note on stdin updates one)`);
     n.stale.forEach((s) => out(`    - notes/${s.slug}.md (updated ${s.updated}; entries: ${s.ids.join(', ')})`));
   }
 }
@@ -320,7 +321,9 @@ function dedupeAndExpire(home, cfg, changed, touched) {
           }
           continue;
         }
-        const n = bulletText(l);
+        // A copy with a different note pointer is not a duplicate: dropping
+        // it would orphan (and archive) the note.
+        const n = `${bulletText(l)}\0${noteRef(l) || ''}`;
         if (seen.has(n)) {
           removed++;
           continue;
@@ -486,10 +489,11 @@ function applyFixes(home, cfg, report, flags) {
   const tidies = collectProposals(home, cfg, report, changed);
   assignIds(home, changed, touched);
   syncIndex(home, report, changed, touched);
-  // Recomputed, not report.notes: dedupeAndExpire above may have renewed
-  // (recently used) or dropped entries, which changes what is orphaned.
-  fixNotes(home, noteHealth(home, cfg), changed, touched);
+  // Recomputed, not report.notes, and after compaction: dedupeAndExpire
+  // and compactAll may renew, drop or archive entries, which changes what
+  // is orphaned.
   if (flags.compact) compactAll(home, flags, changed, touched);
+  fixNotes(home, noteHealth(home, cfg), changed, touched);
   return commitFixes(home, changed, touched, tidies);
 }
 

@@ -85,7 +85,7 @@ flags:
   --ttl <days>                  expire an entry after N days (default 30, 2 for state; 0 = durable)
   --durable                     opt the entry out of expiry (also drops it on update)
   --verify "<cmd>"              a command that re-checks the fact; shown with the entry (never run). Hosting/deploy facts expire in 14 days by default
-  --note <name> [--body - | --body-file p]   attach a long-form note (notes/<name>.md; body from stdin or a file); the entry is durable unless --ttl is given
+  --note <name> [--body - | --body-file p]   attach a long-form note (notes/<name>.md; body from stdin or a file); the entry is durable unless --ttl is given (--kind state still expires)
   --new                         save even though a similar entry exists (add otherwise offers supersede/update)
   --cwd <dir>                   resolve project/host context against this dir
   --allow-secret                bypass secret-shape refusal

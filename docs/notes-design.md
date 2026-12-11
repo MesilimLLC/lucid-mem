@@ -159,7 +159,7 @@ An archived note stays searchable with `amr search` (git grep covers `archive/`)
 
 Most entries carry the default 30-day TTL. If a note followed its entry's TTL, the reasoning would be archived on the same clock as the one-line rule, which defeats the point: a note is for knowledge that has proved worth keeping.
 
-Proposed: **`--note` makes the entry durable unless `--ttl` is given explicitly.** The bar for writing a note (the problem recurred, or it took real diagnosis) is the same bar as for `--durable`. To keep durable notes from going stale silently:
+Proposed: **`--note` makes the entry durable unless `--ttl` is given explicitly** (a `--kind state` entry keeps its 2-day default). The bar for writing a note (the problem recurred, or it took real diagnosis) is the same bar as for `--durable`. To keep durable notes from going stale silently:
 
 - `dream` reports notes whose `updated:` is older than 180 days (configurable in `amr.json`) as "review: still true?", listing the entries that point to them. It reports only; it never archives on age.
 - `applies_to` in the frontmatter lets an agent check the note against the versions it's running.

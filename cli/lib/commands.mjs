@@ -710,6 +710,8 @@ function targetFile(home, flags) {
   }
   if (flags.file) {
     const rel = sanitizeFile(flags.file);
+    if (/^(archive\/)?notes\//.test(rel))
+      throw new Error(`${rel} is a note, not a memory file: use --note <name> to attach a note to an entry`);
     return {
       rel,
       abs: path.join(home, rel),
@@ -732,7 +734,8 @@ function buildEntry(text, flags, proj, id, cfg = {}) {
   // Entries without an `expires:` field are durable forever.
   if (flags.kind === 'state')
     meta.push(`expires: ${addDays(numFlag(flags.ttl, STATE_TTL_DAYS))}`);
-  // An entry with a note is durable unless --ttl says otherwise: the note
+  // An entry with a note is durable unless --ttl says otherwise (state
+  // entries keep their short default above): the note
   // holds reasoning worth keeping (docs/notes-design.md, expiry default).
   else if (!flags.durable && !(flags.note && flags.ttl === undefined)) {
     // Hosting/deploy facts expire sooner than other kinds (see ttlDays).

@@ -264,7 +264,7 @@ test('dream --fix keeps the note of an expired entry it renews because it was re
 
 test('note names that are note subcommands are refused', () => {
   const home = seeded();
-  for (const name of ['set', 'attach', 'detach', 'list']) {
+  for (const name of ['set', 'attach', 'detach']) {
     const r = run(['add', `rule naming a note ${name}`, '--note', name, '--body', '-'], { amrHome: home, input: BODY });
     assert.notEqual(r.status, 0, `accepted ${name}`);
     assert.match(r.stderr, /subcommand/);
@@ -282,4 +282,65 @@ test('note set renews the expiry in the meta, never an expires: in the prose', (
   const line = memLine(home, id);
   assert.ok(line.includes('show expires: 2000-01-01 for tokens'), line);
   assert.doesNotMatch(line, /expires: 2020-01-01/);
+});
+
+test('add --file refuses notes/ paths', () => {
+  const home = seeded();
+  for (const f of ['notes/x', 'archive/notes/x']) {
+    const r = run(['add', 'entry aimed at a note file', '--file', f], { amrHome: home });
+    assert.notEqual(r.status, 0, f);
+    assert.match(r.stderr, /is a note/);
+  }
+});
+
+test('note bodies keep an indented first line; quoted dates are not stale', () => {
+  const home = seeded();
+  const id = idOf(run(['add', 'rule with an indented note body', '--note', 'ind', '--body', '-'], { amrHome: home, input: '\n\n    code line\nrest\n' }));
+  assert.match(read(noteFile(home, 'ind')), /\n\n    code line\nrest\n$/);
+  const f = noteFile(home, 'ind');
+  fs.writeFileSync(f, read(f).replace(/^updated: (.*)$/m, 'updated: "$1"'));
+  commitAll(home);
+  assert.doesNotMatch(run(['dream'], { amrHome: home }).stdout, /notes to review/);
+  assert.ok(id);
+});
+
+test('supersede carries only a real note: field; dedupe keeps a copy that has a note', () => {
+  const home = seeded();
+  const v = run(['add', 'rule whose verify mentions a note', '--verify', 'grep note: x log'], { amrHome: home });
+  const s = run(['supersede', idOf(v), 'replacement rule without any note pointer'], { amrHome: home });
+  const id2 = s.stdout.match(/→ ([0-9a-f]{4})/)[1];
+  assert.doesNotMatch(memLine(home, id2), /; note:/);
+
+  const text = 'Duplicated rule where only one copy carries a note pointer';
+  addWithNote(home, ['--new', '--file', 'topic'], text);
+  const mem = path.join(home, 'MEMORY.md');
+  fs.writeFileSync(mem, read(mem).replace('# Memory\n', `# Memory\n- ${text} [added: 2026-01-01]\n`));
+  commitAll(home);
+  assert.equal(run(['dream', '--fix'], { amrHome: home }).status, 0);
+  assert.match(read(path.join(home, 'topic.md')), /note: notes\/trt/);
+  assert.ok(read(noteFile(home)));
+});
+
+test('dream --fix does not overwrite an archived note of the same name', () => {
+  const home = seeded();
+  fs.mkdirSync(path.join(home, 'archive', 'notes'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'archive', 'notes', 'trt.md'), '---\ntitle: older\narchived: 2025-01-01\n---\n\nolder body\n');
+  fs.mkdirSync(path.join(home, 'notes'), { recursive: true });
+  fs.writeFileSync(noteFile(home), '---\ntitle: newer\n---\n\nnewer body\n');
+  git(home, ['add', '-A']);
+  commitAll(home);
+  const d = run(['dream', '--fix'], { amrHome: home });
+  assert.equal(d.status, 0, d.stderr);
+  assert.match(d.stdout, /already exists/);
+  assert.match(read(path.join(home, 'archive', 'notes', 'trt.md')), /older body/);
+  assert.match(read(noteFile(home)), /newer body/);
+});
+
+test('a note named list is readable by name; a state entry with a note still expires', () => {
+  const home = seeded();
+  const a = run(['add', 'rule with a note called list', '--note', 'list', '--body', '-'], { amrHome: home, input: BODY });
+  assert.equal(a.status, 0, a.stderr);
+  assert.match(run(['note', 'list'], { amrHome: home }).stdout, /notes\/list\.md/);
+  const s = run(['add', 'PR 12 waits on review', '--kind', 'state', '--note', 'pr', '--body', '-'], { amrHome: home, input: BODY });
+  assert.match(memLine(home, idOf(s)), /expires: /);
 });

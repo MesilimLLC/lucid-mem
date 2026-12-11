@@ -98,7 +98,7 @@ const TOOLS = [
         note: {
           type: 'string',
           description:
-            'Attach a long-form note (notes/<name>.md, lowercase-dashed name) for a pitfall that recurred or took real diagnosis. The entry becomes durable unless `ttl` is set. An existing note is attached unchanged.',
+            'Attach a long-form note (notes/<name>.md, lowercase-dashed name) for a pitfall that recurred or took real diagnosis. The entry becomes durable unless `ttl` is set (kind `state` still expires). An existing note is attached unchanged.',
         },
         note_body: {
           type: 'string',

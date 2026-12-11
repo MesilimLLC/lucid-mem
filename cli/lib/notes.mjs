@@ -44,7 +44,7 @@ export function titleFrom(text) {
 }
 
 // Names `lucid note` reads as subcommands; a note so named could never be shown by name.
-const RESERVED_SLUGS = new Set(['set', 'attach', 'detach', 'list']);
+const RESERVED_SLUGS = new Set(['set', 'attach', 'detach']);
 
 export function checkSlug(slug) {
   if (typeof slug !== 'string' || !NOTE_SLUG_RE.test(slug)) {
@@ -92,11 +92,16 @@ export function parseNote(text) {
   return { fm, body: String(text).slice(m[0].length) };
 }
 
-export const fmGet = (fm, k) => (fm.find(([a]) => a === k) || [])[1];
+// Surrounding quotes (valid YAML) are dropped, so `updated: "2026-12-10"` compares as a date.
+export const fmGet = (fm, k) => {
+  const v = (fm.find(([a]) => a === k) || [])[1];
+  return typeof v === 'string' ? v.replace(/^(["'])(.*)\1$/, '$2') : v;
+};
 
 export function formatNote(fm, body) {
   const head = fm.map(([k, v]) => `${k}: ${v}`).join('\n');
-  const text = String(body).replace(/^\s+/, '').replace(/\s*$/, '');
+  // Drop leading blank lines only: an indented first line (code block, nested list) is content.
+  const text = String(body).replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s*$/, '');
   return `---\n${head}\n---\n\n${text}\n`;
 }
 
@@ -187,7 +192,7 @@ export function checkBody(body, flags) {
 // Validation `lucid add --note` runs before taking the lock. Returns the
 // body (string or null), or undefined after printing a refusal.
 export function prepareAddNote(home, flags) {
-  if (!flags.note) {
+  if (flags.note === undefined || flags.note === null || flags.note === false) {
     if (bodyGiven(flags)) {
       err('--body/--body-file need --note <name>');
       process.exitCode = 1;
@@ -339,13 +344,15 @@ function setNote(home, id, flags) {
 }
 
 function renewExpiry(home, line) {
-  if (!/expires:\s*\d{4}-\d{2}-\d{2}/.test(trailingMeta(line))) return line;
+  // The expires: field only, not text inside another field such as verify:.
+  const EXPIRES = /(^|;)(\s*)expires:\s*\d{4}-\d{2}-\d{2}/;
+  if (!EXPIRES.test(trailingMeta(line))) return line;
   const text = line.replace(/^\s*-\s*/, '').replace(/\s*\[[^\]]*\]\s*$/, '');
   const ttl = ttlDays(text, loadConfig(home), entryKind(line));
   // Only inside the trailing [meta]: the entry's prose may itself mention expires:.
   const meta = trailingMeta(line);
   const at = line.lastIndexOf(meta);
-  return line.slice(0, at) + meta.replace(/expires:\s*\d{4}-\d{2}-\d{2}/, `expires: ${addDays(ttl)}`) + line.slice(at + meta.length);
+  return line.slice(0, at) + meta.replace(EXPIRES, `$1$2expires: ${addDays(ttl)}`) + line.slice(at + meta.length);
 }
 
 function attachNote(home, id, slug) {
@@ -435,18 +442,24 @@ export function noteHealth(home, cfg = {}) {
 // dream --fix: archive orphan notes, strip dangling pointers. Stale notes
 // are left alone.
 export function fixNotes(home, health, changed, touched) {
+  let archived = 0;
   for (const slug of health.orphans) {
-    const { fm, body } = parseNote(fs.readFileSync(notePath(home, slug), 'utf8'));
     const arch = archivedNotePath(home, slug);
+    // Never overwrite an earlier archived note of the same name.
+    if (fs.existsSync(arch)) {
+      changed.push(`left ${noteRel(slug)} in place: ${archivedNoteRel(slug)} already exists`);
+      continue;
+    }
+    const { fm, body } = parseNote(fs.readFileSync(notePath(home, slug), 'utf8'));
     fs.mkdirSync(path.dirname(arch), { recursive: true });
     const kept = fm.filter(([k]) => k !== 'archived');
     fs.writeFileSync(arch, formatNote([...kept, ['archived', today()]], body));
     fs.unlinkSync(notePath(home, slug));
     touched.add(noteRel(slug));
     touched.add(archivedNoteRel(slug));
+    archived++;
   }
-  if (health.orphans.length)
-    changed.push(`archived ${health.orphans.length} orphan note(s) to archive/notes/`);
+  if (archived) changed.push(`archived ${archived} orphan note(s) to archive/notes/`);
   let stripped = 0;
   for (const d of health.dangling) {
     const abs = path.join(home, d.rel);

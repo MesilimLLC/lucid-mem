@@ -160,7 +160,7 @@ export function cmdSupersede(id, text, flags = {}) {
       const verify = (trailingMeta(old).match(/verify:\s*([^;]*)/) || [])[1];
       if (verify) meta.push(`verify: ${verify.trim()}`);
       // The note explains the thing, like verify: it carries over unless --no-note.
-      const note = (trailingMeta(old).match(/note:\s*([^;]*)/) || [])[1];
+      const note = (trailingMeta(old).match(/(?:^|;)\s*note:\s*(notes\/[a-z0-9][a-z0-9-]{0,63})\s*(?=;|$)/) || [])[1];
       if (note && !flags['no-note']) meta.push(`note: ${note.trim()}`);
       if (proj) meta.push(`project: ${proj.trim()}`);
       meta.push(`supersedes: ${id}`, `id: ${newid}`);

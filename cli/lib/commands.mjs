@@ -710,7 +710,8 @@ function targetFile(home, flags) {
   }
   if (flags.file) {
     const rel = sanitizeFile(flags.file);
-    if (/^(archive\/)?notes\//.test(rel))
+    // Case-insensitive: Notes/x is notes/x on default Windows and macOS.
+    if (/^(archive\/)?notes\//i.test(rel))
       throw new Error(`${rel} is a note, not a memory file: use --note <name> to attach a note to an entry`);
     return {
       rel,

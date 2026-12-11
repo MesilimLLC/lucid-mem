@@ -386,3 +386,34 @@ test('the note hint is charged against the context budget', async () => {
   assert.ok(rendered.length > line.length, rendered);
   assert.equal(pickWithinBudget([line], 5, 10_000, {}, () => false).chars, rendered.length);
 });
+
+test('add --file Notes/x is refused on any filesystem', async () => {
+  const home = seeded();
+  const r = run(['add', 'entry aimed at a note via case', '--file', 'Notes/x'], { amrHome: home });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /is a note/);
+});
+
+test('dream does not report copies with different note pointers as exact duplicates', () => {
+  const home = seeded();
+  const text = 'Duplicated rule where only one copy carries a note pointer';
+  addWithNote(home, ['--new', '--file', 'topic'], text);
+  const mem = path.join(home, 'MEMORY.md');
+  fs.writeFileSync(mem, read(mem).replace('# Memory\n', `# Memory\n- ${text} [added: 2026-01-01]\n`));
+  commitAll(home);
+  assert.match(run(['dream'], { amrHome: home }).stdout, /exact duplicates\s*: 0/);
+});
+
+test('dream --fix dedupes copies that become identical once a dangling pointer is stripped', () => {
+  const home = seeded();
+  const text = 'Rule saved twice, once pointing at a note that was deleted';
+  addWithNote(home, ['--new', '--file', 'topic'], text);
+  fs.rmSync(noteFile(home));
+  const topic = path.join(home, 'topic.md');
+  const noted = read(topic).split('\n').find((l) => l.includes(text));
+  fs.writeFileSync(topic, `${read(topic)}${noted.replace(/note: notes\/trt; id: [0-9a-f]+/, 'id: beef')}\n`);
+  git(home, ['add', '-A']);
+  commitAll(home);
+  assert.equal(run(['dream', '--fix'], { amrHome: home }).status, 0);
+  assert.equal(read(topic).split('\n').filter((l) => l.includes(text)).length, 1);
+});

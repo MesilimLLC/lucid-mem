@@ -488,4 +488,5 @@ export function fixNotes(home, health, changed, touched) {
     stripped++;
   }
   if (stripped) changed.push(`removed ${stripped} pointer(s) to missing notes`);
+  return stripped;
 }

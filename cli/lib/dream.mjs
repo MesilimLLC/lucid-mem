@@ -67,6 +67,9 @@ function atomicWrite(abs, data) {
   fs.renameSync(tmp, abs);
 }
 
+// Duplicate identity: the bullet text plus its note pointer.
+const dupKey = (line) => `${bulletText(line)}\0${noteRef(line) || ''}`;
+
 const bulletText = (line) =>
   line
     .trim()
@@ -141,9 +144,13 @@ export function analyze(home, { staleDays = 90, budget = 0, cfg = {} } = {}) {
     .toISOString()
     .slice(0, 10);
 
+  // Same identity as dedupeAndExpire: copies with different note pointers
+  // are not duplicates.
   const byNorm = new Map();
-  for (const e of entries)
-    byNorm.set(e.norm, [...(byNorm.get(e.norm) || []), e]);
+  for (const e of entries) {
+    const k = dupKey(e.raw);
+    byNorm.set(k, [...(byNorm.get(k) || []), e]);
+  }
   const exactDups = [...byNorm.values()].filter((g) => g.length > 1);
 
   const possibleDups = [];
@@ -279,7 +286,7 @@ function printReport(report, home, staleDays) {
 function printNoteHealth(n) {
   if (!n) return;
   if (n.orphans.length) {
-    out(`  orphan notes       : ${n.orphans.length} (no live entry points to them; --fix moves them to archive/notes/)`);
+    out(`  orphan notes       : ${n.orphans.length} (no live entry points to them; --fix moves them to archive/notes/ unless an archived note of that name exists)`);
     n.orphans.forEach((s) => out(`    - notes/${s}.md`));
   }
   if (n.dangling.length) {
@@ -327,7 +334,7 @@ function dedupeAndExpire(home, cfg, changed, touched) {
         }
         // A copy with a different note pointer is not a duplicate: dropping
         // it would orphan (and archive) the note.
-        const n = `${bulletText(l)}\0${noteRef(l) || ''}`;
+        const n = dupKey(l);
         if (seen.has(n)) {
           removed++;
           continue;
@@ -497,7 +504,8 @@ function applyFixes(home, cfg, report, flags) {
   // and compactAll may renew, drop or archive entries, which changes what
   // is orphaned.
   if (flags.compact) compactAll(home, flags, changed, touched);
-  fixNotes(home, noteHealth(home, cfg), changed, touched);
+  // Stripping a dangling pointer can make two copies identical: dedupe again.
+  if (fixNotes(home, noteHealth(home, cfg), changed, touched)) dedupeAndExpire(home, cfg, changed, touched);
   return commitFixes(home, changed, touched, tidies);
 }
 

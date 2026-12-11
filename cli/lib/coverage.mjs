@@ -98,7 +98,7 @@ const corpusText = (home) =>
 const corpusLines = (home) =>
   walkMd(home)
     // Notes hold no entries (a note's own bullets are diagnosis, not saves).
-    .filter((p) => !/(^|[\\/])notes[\\/]/.test(path.relative(home, p)))
+    .filter((p) => !/^(archive\/)?notes\//.test(path.relative(home, p).replace(/\\/g, '/')))
     .flatMap((p) => fs.readFileSync(p, 'utf8').split(/\r?\n/))
     .filter((l) => l.trim().startsWith('- '))
     .slice(0, 200);

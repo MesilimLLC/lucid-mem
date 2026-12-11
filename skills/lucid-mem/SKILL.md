@@ -58,6 +58,7 @@ Follow the spec's format:
 - Recommended keys are `source` (a link to the session where you learned it, if you have one) and `added` (`YYYY-MM-DD`).
 - Put an entry in `MEMORY.md`, above `## Index`, only if every session needs it. Put everything else in a topic file and link it from the `## Index` in `MEMORY.md` with `[[path]]`. Omit `.md` for Markdown files.
 - Edit files in place. Update or remove entries that are out of date instead of adding a contradicting entry.
+- When the reasoning behind an entry is worth keeping (a pitfall that recurred or took real diagnosis), put it in `notes/<name>.md` and add `note: notes/<name>` to the entry's metadata. With the CLI: `lucid add "..." --note <name> --body -`. Files under `notes/` hold no entries.
 
 Example:
 

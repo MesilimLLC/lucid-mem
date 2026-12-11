@@ -137,7 +137,7 @@ export function cmdDelete(id) {
 // amr supersede <id> ["replacement"] — retire an entry. The old line moves
 // to archive/superseded.md (searchable, never injected); an optional
 // replacement is saved in the same file with `supersedes: <id>`.
-export function cmdSupersede(id, text) {
+export function cmdSupersede(id, text, flags = {}) {
   const home = ensureRepo();
   if (!ID_RE.test(id)) throw new Error('usage: lucid supersede <id> ["replacement text"]');
   const result = withLock(home, () => {
@@ -159,6 +159,9 @@ export function cmdSupersede(id, text) {
       // The check command describes the thing, not the wording: it carries over.
       const verify = (trailingMeta(old).match(/verify:\s*([^;]*)/) || [])[1];
       if (verify) meta.push(`verify: ${verify.trim()}`);
+      // The note explains the thing, like verify: it carries over unless --no-note.
+      const note = (trailingMeta(old).match(/note:\s*([^;]*)/) || [])[1];
+      if (note && !flags['no-note']) meta.push(`note: ${note.trim()}`);
       if (proj) meta.push(`project: ${proj.trim()}`);
       meta.push(`supersedes: ${id}`, `id: ${newid}`);
       lines[hit.line] = `- ${text.replace(/\s+/g, ' ').trim()} [${meta.join('; ')}]`;

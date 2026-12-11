@@ -54,3 +54,139 @@ test('bullets inside notes/ are not entries: ids, index and dream leave them alo
   // Still findable: search greps the whole tree.
   assert.match(run(['search', 'partitioner'], { amrHome: home }).stdout, /notes\/x\.md/);
 });
+
+// --- phase 2: note: key, add --note, lucid note, rendering --------------------
+
+const idOf = (r) => r.stdout.match(/\[id ([0-9a-f]{4})\]/)?.[1];
+const RULE =
+  'When the TensorRT EP hangs on int8 graphs, cap trt_max_partition_iterations, because the partitioning search loops';
+const BODY = '## Symptom\nOne core at 100%, GPU idle, RSS climbing.\n\n## Fix\nCap the iterations.\n';
+const memLine = (home, id) =>
+  read(path.join(home, 'MEMORY.md')).split('\n').find((l) => l.includes(`id: ${id}`));
+const noteFile = (home, slug = 'trt') => path.join(home, 'notes', `${slug}.md`);
+
+const addWithNote = (home, extra = [], text = RULE, slug = 'trt') =>
+  run(['add', text, '--kind', 'pitfall', '--note', slug, '--body', '-', ...extra], { amrHome: home, input: BODY });
+
+test('add --note writes the entry and the note in one commit; the entry is durable', () => {
+  const home = seeded();
+  const a = addWithNote(home);
+  assert.equal(a.status, 0, a.stderr);
+  assert.match(a.stdout, /note: created notes\/trt\.md/);
+  const id = idOf(a);
+  const line = memLine(home, id);
+  assert.match(line, /note: notes\/trt; id: /);
+  assert.doesNotMatch(line, /expires:/);
+  const note = read(noteFile(home));
+  assert.match(note, /^---\ntitle: When the TensorRT EP/);
+  assert.match(note, /^updated: \d{4}-\d{2}-\d{2}$/m);
+  assert.match(note, /One core at 100%/);
+  const files = git(home, ['show', '--name-only', '--format=', 'HEAD']).split('\n');
+  assert.deepEqual(files.sort(), ['MEMORY.md', 'notes/trt.md']);
+
+  // --ttl still applies when given.
+  const b = addWithNote(home, ['--ttl', '14', '--new'], 'A different rule about ONNX graph partitioning limits', 'other');
+  assert.equal(b.status, 0, b.stderr);
+  assert.match(memLine(home, idOf(b)), /expires: /);
+});
+
+test('a second add --note with the same name attaches the note unchanged', () => {
+  const home = seeded();
+  addWithNote(home);
+  const before = read(noteFile(home));
+  const b = run(['add', 'Another rule that shares the trt note about engines', '--note', 'trt', '--body', '-'], {
+    amrHome: home,
+    input: 'replacement body that must not be saved',
+  });
+  assert.equal(b.status, 0, b.stderr);
+  assert.match(b.stdout, /attached existing notes\/trt\.md/);
+  assert.match(b.stderr, /body given was not saved/);
+  assert.equal(read(noteFile(home)), before);
+  // Without a body, attaching to a missing note is refused.
+  const c = run(['add', 'Rule pointing at a note nobody wrote yet', '--note', 'missing'], { amrHome: home });
+  assert.notEqual(c.status, 0);
+  assert.match(c.stderr, /does not exist/);
+});
+
+test('bad note names and secret-shaped bodies are refused', () => {
+  const home = seeded();
+  for (const bad of ['../x', 'X', 'a/b', '-x']) {
+    const r = run(['add', `rule for bad slug ${bad}`, '--note', bad, '--body', '-'], { amrHome: home, input: BODY });
+    assert.notEqual(r.status, 0, `accepted ${bad}`);
+  }
+  const secret = 'token sk-abcdefghijklmnopqrstuvwxyz0123';
+  const s = run(['add', 'rule with a leaky note body', '--note', 'leak', '--body', '-'], { amrHome: home, input: secret });
+  assert.notEqual(s.status, 0);
+  assert.equal(read(noteFile(home, 'leak')), null);
+  const ok = run(['add', 'rule with a leaky note body', '--note', 'leak', '--body', '-', '--allow-secret'], {
+    amrHome: home,
+    input: secret,
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  // A body without --note is an error.
+  const nb = run(['add', 'rule with an orphan body flag', '--body', '-'], { amrHome: home, input: BODY });
+  assert.notEqual(nb.status, 0);
+});
+
+test('context shows the note command, also when the entry is clipped', () => {
+  const home = seeded();
+  const id = idOf(addWithNote(home));
+  assert.match(run(['context', '--full'], { amrHome: home }).stdout, new RegExp(`\\(note: \`lucid note ${id}\`\\)`));
+  const long = `${'Very long rule text that has to be clipped by the ranker. '.repeat(8)}end`;
+  const id2 = idOf(run(['add', long, '--note', 'long', '--body', '-'], { amrHome: home, input: BODY }));
+  const tight = run(['context', '--budget', '200'], { amrHome: home }).stdout;
+  assert.match(tight, new RegExp(`…\\s*\\(note: \`lucid note ${id2}\`\\)`));
+});
+
+test('lucid note shows by id or name, lists, and note set replaces the body', () => {
+  const home = seeded();
+  const id = idOf(addWithNote(home));
+  for (const key of [id, 'trt']) {
+    const r = run(['note', key], { amrHome: home });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /notes\/trt\.md/);
+    assert.match(r.stdout, /One core at 100%/);
+    assert.match(r.stdout, new RegExp(`referenced by: ${id}`));
+  }
+  assert.match(run(['note', '--list'], { amrHome: home }).stdout, new RegExp(`^trt .*entries: ${id}`, 'm'));
+
+  const note = noteFile(home);
+  fs.writeFileSync(note, read(note).replace(/^(created|updated): .*$/gm, '$1: 2020-01-01'));
+  commitAll(home);
+  const s = run(['note', 'set', id, '--body', '-'], { amrHome: home, input: 'applies_to: nothing\n\nnew diagnosis text\n' });
+  assert.equal(s.status, 0, s.stderr);
+  const after = read(note);
+  assert.match(after, /new diagnosis text/);
+  assert.doesNotMatch(after, /One core at 100%/);
+  assert.match(after, /^created: 2020-01-01$/m);
+  assert.doesNotMatch(after, /^updated: 2020-01-01$/m);
+});
+
+test('note attach / detach link an existing entry to a note', () => {
+  const home = seeded();
+  addWithNote(home);
+  const b = run(['add', 'plain rule about kernels that later gets a note'], { amrHome: home });
+  const id = idOf(b);
+  assert.equal(run(['note', 'attach', id, 'trt'], { amrHome: home }).status, 0);
+  assert.match(memLine(home, id), /note: notes\/trt; id: /);
+  assert.notEqual(run(['note', 'attach', id, 'nope'], { amrHome: home }).status, 0);
+  assert.equal(run(['note', 'detach', id], { amrHome: home }).status, 0);
+  assert.doesNotMatch(memLine(home, id), /note:/);
+});
+
+test('update keeps note:, supersede carries it, --no-note drops it', () => {
+  const home = seeded();
+  const id = idOf(addWithNote(home));
+  run(['update', id, `${RULE} (confirmed on 10.x)`], { amrHome: home });
+  assert.match(memLine(home, id), /note: notes\/trt/);
+
+  const s = run(['supersede', id, 'Cap trt_max_partition_iterations at 100 for int8 graphs, because partitioning loops'], { amrHome: home });
+  assert.equal(s.status, 0, s.stderr);
+  const id2 = s.stdout.match(/→ ([0-9a-f]{4})/)[1];
+  assert.match(memLine(home, id2), /note: notes\/trt/);
+
+  const s2 = run(['supersede', id2, 'Partitioning is fixed in ORT 1.23; no cap needed', '--no-note'], { amrHome: home });
+  assert.equal(s2.status, 0, s2.stderr);
+  const id3 = s2.stdout.match(/→ ([0-9a-f]{4})/)[1];
+  assert.doesNotMatch(memLine(home, id3), /note:/);
+});

@@ -23,6 +23,7 @@ import { cmdDiscover } from './discover.mjs';
 import { cmdDream } from './dream.mjs';
 import { cmdReflectRun } from './reflect.mjs';
 import { cmdDelete, cmdIds, cmdSupersede } from './ids.mjs';
+import { cmdNote } from './notes.mjs';
 import { cmdHarvest } from './harvest.mjs';
 import { cmdCoverage } from './coverage.mjs';
 import { cmdDoctor, cmdInstall, cmdUninstall } from './install.mjs';
@@ -43,7 +44,9 @@ usage: lucid <command> [args] [flags]
   unhelpful <id...> ["<error>"] mute a recalled entry for that kind of error (learns from the last recall, or from the error text given)
   add "text"                    save a memory entry
   update <id|"match"> "text"   replace an entry in place; ids look like a3f9 (shown in entry meta)
-  supersede <id> ["text"]       retire an entry to archive/superseded.md, optionally with a replacement
+  supersede <id> ["text"]       retire an entry to archive/superseded.md, optionally with a replacement (which keeps its note unless --no-note)
+  note <id|name>                show an entry's long-form note and the entries that point to it; note --list lists notes
+  note set <id> (--body -|--body-file p)   replace the note's body; note attach <id> <name> | note detach <id> link or unlink one
   delete <id>                   remove an entry entirely (alias: rm); recover via "search --history"
   review [dir]                  list pending memory candidates (unsaved proposals) for this repo
   review --auto [--apply] [--archive] [--limit N] [--judge name]   judge decides each queued proposal (accept/merge/retire/drop); plan only unless --apply. The session-end dream starts one guarded --apply run a day (AMR_REVIEW=off disables)
@@ -82,6 +85,7 @@ flags:
   --ttl <days>                  expire an entry after N days (default 30, 2 for state; 0 = durable)
   --durable                     opt the entry out of expiry (also drops it on update)
   --verify "<cmd>"              a command that re-checks the fact; shown with the entry (never run). Hosting/deploy facts expire in 14 days by default
+  --note <name> [--body - | --body-file p]   attach a long-form note (notes/<name>.md; body from stdin or a file); the entry is durable unless --ttl is given
   --new                         save even though a similar entry exists (add otherwise offers supersede/update)
   --cwd <dir>                   resolve project/host context against this dir
   --allow-secret                bypass secret-shape refusal
@@ -93,7 +97,7 @@ flags:
 const BOOL_FLAGS = new Set([
   'project', 'full', 'json', 'fix', 'compact', 'inline', 'spin', 'hook', 'hermes',
   'extract', 'no-log', 'allow-secret', 'if-stale-off', 'triage', 'apply',
-  'durable', 'history', 'new', 'help',
+  'durable', 'history', 'new', 'help', 'no-note', 'list',
 ]);
 
 function parseFlags(argv) {
@@ -248,7 +252,9 @@ export function main(argv) {
           process.exitCode = 1;
           return;
         }
-        return cmdSupersede(pos[0], pos.slice(1).join(' '));
+        return cmdSupersede(pos[0], pos.slice(1).join(' '), flags);
+      case 'note':
+        return cmdNote(pos, flags);
       case 'delete':
       case 'rm':
         if (!pos[0]) {

@@ -434,6 +434,11 @@ export function renderEntry(line, usedAtMs = null) {
   fields = fields.map((f) => (/^\d{4}-\d{2}-\d{2}$/.test(f) ? `added: ${f}` : f));
   const verify = entryVerify(line);
   fields = fields.filter((f) => !/^verify:/.test(f));
+  // note: moves into the body as the command that opens it.
+  const note = (fields.find((f) => /^note:/.test(f)) || '').replace(/^note:\s*/, '');
+  fields = fields.filter((f) => !/^note:/.test(f));
+  const id = (fields.find((f) => /^id:/.test(f)) || '').replace(/^id:\s*/, '');
+  const noteTail = note ? ` (note: \`lucid note ${id || note.replace(/^notes\//, '')}\`)` : '';
   const dates = fields
     .map((f) => (f.match(/^(?:added|updated):\s*(\d{4}-\d{2}-\d{2})/) || [])[1])
     .filter(Boolean)
@@ -443,7 +448,7 @@ export function renderEntry(line, usedAtMs = null) {
     if (!dates.length || used > dates[dates.length - 1]) fields.push(`confirmed: ${used}`);
   }
   const tail = verify ? ` (verify: \`${verify}\`)` : '';
-  return `${body}${tail} [${fields.join('; ')}]`;
+  return `${body}${noteTail}${tail} [${fields.join('; ')}]`;
 }
 
 // Tokenize entry/prose text for overlap scoring: lowercase words of

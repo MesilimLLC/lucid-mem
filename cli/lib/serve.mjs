@@ -10,6 +10,7 @@ import {
   cmdSearch,
 } from './commands.mjs';
 import { cmdDelete } from './ids.mjs';
+import { cmdNote } from './notes.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(
@@ -94,6 +95,16 @@ const TOOLS = [
           description:
             'Opt out of expiry: keep the entry until explicitly deleted or superseded.',
         },
+        note: {
+          type: 'string',
+          description:
+            'Attach a long-form note (notes/<name>.md, lowercase-dashed name) for a pitfall that recurred or took real diagnosis. The entry becomes durable unless `ttl` is set. An existing note is attached unchanged.',
+        },
+        note_body: {
+          type: 'string',
+          description:
+            'Markdown body for a new note: symptom, exact error text, diagnosis, fix, versions it applies to. Required when `note` names a note that does not exist yet.',
+        },
         directory: { type: 'string' },
       },
       required: ['text'],
@@ -106,9 +117,24 @@ const TOOLS = [
           kind: a.kind,
           ttl: a.ttl,
           durable: a.durable,
+          note: a.note,
+          bodyText: a.note_body,
           cwd: a.directory,
         })
       ),
+  },
+  {
+    name: 'memory_note',
+    description:
+      'Read the long-form note behind an entry (entries with one show `(note: lucid note <id>)` in memory_context output). Pass the entry `id` or the note name.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Entry id (e.g. 8adf) or note name' },
+      },
+      required: ['id'],
+    },
+    run: (a) => run(() => cmdNote([a.id], {})),
   },
   {
     name: 'memory_search',

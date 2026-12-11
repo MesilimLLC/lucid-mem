@@ -56,3 +56,15 @@ Use `[[path]]` to link between files. Paths start at the memory root. Omit `.md`
 ```markdown
 - Priya owns pricing for the billing launch; see [[team_structure]].
 ```
+
+An entry may mention `[[path]]` anywhere in its text. A bullet that is nothing but a link (`- [[path]]`) is an index line, not an entry.
+
+## Notes
+
+An entry stays one line. When the reasoning behind it is worth keeping (how a problem was diagnosed, exact error text, the versions it applies to), put that in a note: a Markdown file under `notes/`, named in lowercase letters, digits and dashes. Point the entry at it with the `note` metadata key, using the path from the memory root without `.md`:
+
+```markdown
+- Cap trt_max_partition_iterations on int8 graphs, because partitioning loops [added: 2026-12-01; note: notes/tensorrt-partitioning]
+```
+
+A note may start with frontmatter (`title`, `created`, `updated`, and optionally `applies_to`); the rest is free Markdown. Files under `notes/` hold no entries, so bullets inside a note are never read as entries and notes are not listed in the `MEMORY.md` index. Several entries may share one note. A note no entry points to may be moved to `archive/notes/`.

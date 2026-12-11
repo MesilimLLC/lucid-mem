@@ -29,6 +29,7 @@ import {
   DEFAULT_TTL_DAYS,
   addDays,
   episodicHits,
+  isEntryLine,
   isExpired,
   projectFor,
   pullFfOnly,
@@ -576,7 +577,8 @@ function archivePointerLines(home) {
   const adir = path.join(home, 'archive');
   if (!fs.existsSync(adir)) return [];
   let n = 0;
-  for (const rel of memoryFiles(home, { archive: true }).filter((f) => f.startsWith('archive/'))) n += liveBullets(fs.readFileSync(path.join(home, rel), 'utf8')).length;
+  for (const rel of memoryFiles(home, { archive: true }).filter((f) => f.startsWith('archive/')))
+    n += liveBullets(fs.readFileSync(path.join(home, rel), 'utf8')).filter(isEntryLine).length;
   if (!n) return [];
   return [
     '',

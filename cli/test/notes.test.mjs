@@ -259,3 +259,27 @@ test('dream --fix keeps the note of an expired entry it renews because it was re
   assert.match(read(noteFile(home)), /RSS climbing/);
   assert.match(memLine(home, id), /note: notes\/trt/);
 });
+
+// --- review fixes -----------------------------------------------------------
+
+test('note names that are note subcommands are refused', () => {
+  const home = seeded();
+  for (const name of ['set', 'attach', 'detach', 'list']) {
+    const r = run(['add', `rule naming a note ${name}`, '--note', name, '--body', '-'], { amrHome: home, input: BODY });
+    assert.notEqual(r.status, 0, `accepted ${name}`);
+    assert.match(r.stderr, /subcommand/);
+  }
+});
+
+test('note set renews the expiry in the meta, never an expires: in the prose', () => {
+  const home = seeded();
+  const text = 'When logs show expires: 2000-01-01 for tokens, check the clock skew first';
+  const id = idOf(addWithNote(home, ['--ttl', '30'], text));
+  const mem = path.join(home, 'MEMORY.md');
+  fs.writeFileSync(mem, read(mem).replace(/expires: (?!2000)[0-9-]+/, 'expires: 2020-01-01'));
+  commitAll(home);
+  assert.equal(run(['note', 'set', id, '--body', '-'], { amrHome: home, input: 'new body\n' }).status, 0);
+  const line = memLine(home, id);
+  assert.ok(line.includes('show expires: 2000-01-01 for tokens'), line);
+  assert.doesNotMatch(line, /expires: 2020-01-01/);
+});

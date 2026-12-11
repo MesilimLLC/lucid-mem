@@ -43,17 +43,22 @@ export function titleFrom(text) {
   return `${(sp > 40 ? cut.slice(0, sp) : cut).replace(/[,;:]$/, '')}…`;
 }
 
+// Names `lucid note` reads as subcommands; a note so named could never be shown by name.
+const RESERVED_SLUGS = new Set(['set', 'attach', 'detach', 'list']);
+
 export function checkSlug(slug) {
-  if (typeof slug !== 'string' || !NOTE_SLUG_RE.test(slug))
-    throw new Error(
-      `bad note name "${slug === true ? '' : slug}": use lowercase letters, digits and dashes (e.g. tensorrt-partitioning)`
-    );
+  if (typeof slug !== 'string' || !NOTE_SLUG_RE.test(slug)) {
+    // Echo at most 40 chars of the bad input (it may come from an MCP caller).
+    const shown = typeof slug === 'string' ? (slug.length > 40 ? `${slug.slice(0, 40)}…` : slug) : '';
+    throw new Error(`bad note name "${shown}": use lowercase letters, digits and dashes (e.g. tensorrt-partitioning)`);
+  }
+  if (RESERVED_SLUGS.has(slug)) throw new Error(`"${slug}" is a lucid note subcommand; pick another note name`);
   return slug;
 }
 
 // The slug an entry points at, read only from its trailing [meta].
 export const noteRef = (line) =>
-  (trailingMeta(line).match(/(?:^|;)\s*note:\s*notes\/([a-z0-9][a-z0-9-]*)\s*(?=;|$)/) || [])[1] ||
+  (trailingMeta(line).match(/(?:^|;)\s*note:\s*notes\/([a-z0-9][a-z0-9-]{0,63})\s*(?=;|$)/) || [])[1] ||
   null;
 
 // Set (or, with slug null, remove) the `note:` field of an entry line.
@@ -229,10 +234,13 @@ export function reportPlacedNote(slug, info) {
 // Move archive/notes/<slug>.md back to notes/, dropping `archived:`.
 function restoreNote(home, slug) {
   const arch = archivedNotePath(home, slug);
-  const { fm, body } = parseNote(fs.readFileSync(arch, 'utf8'));
-  fs.mkdirSync(path.dirname(notePath(home, slug)), { recursive: true });
-  fs.writeFileSync(notePath(home, slug), formatNote(fm.filter(([k]) => k !== 'archived'), body));
-  fs.unlinkSync(arch);
+  const live = notePath(home, slug);
+  fs.mkdirSync(path.dirname(live), { recursive: true });
+  // Rename first (atomic), then drop `archived:` in place: a crash between
+  // the two leaves one live note with a stale key, never two copies.
+  fs.renameSync(arch, live);
+  const { fm, body } = parseNote(fs.readFileSync(live, 'utf8'));
+  fs.writeFileSync(live, formatNote(fm.filter(([k]) => k !== 'archived'), body));
 }
 
 // --- lucid note -----------------------------------------------------------
@@ -334,7 +342,10 @@ function renewExpiry(home, line) {
   if (!/expires:\s*\d{4}-\d{2}-\d{2}/.test(trailingMeta(line))) return line;
   const text = line.replace(/^\s*-\s*/, '').replace(/\s*\[[^\]]*\]\s*$/, '');
   const ttl = ttlDays(text, loadConfig(home), entryKind(line));
-  return line.replace(/expires:\s*\d{4}-\d{2}-\d{2}/, `expires: ${addDays(ttl)}`);
+  // Only inside the trailing [meta]: the entry's prose may itself mention expires:.
+  const meta = trailingMeta(line);
+  const at = line.lastIndexOf(meta);
+  return line.slice(0, at) + meta.replace(/expires:\s*\d{4}-\d{2}-\d{2}/, `expires: ${addDays(ttl)}`) + line.slice(at + meta.length);
 }
 
 function attachNote(home, id, slug) {
@@ -440,8 +451,10 @@ export function fixNotes(home, health, changed, touched) {
   for (const d of health.dangling) {
     const abs = path.join(home, d.rel);
     const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
-    const i = lines.indexOf(d.line);
-    if (i < 0) continue;
+    // Address the entry by id when it has one, not by its text.
+    const hit = d.id ? findById(home, d.id) : null;
+    const i = hit && hit.rel === d.rel ? hit.line : lines.indexOf(d.line);
+    if (i < 0 || noteRef(lines[i]) !== d.slug) continue;
     lines[i] = setNoteMeta(lines[i], null);
     fs.writeFileSync(abs, lines.join('\n'));
     touched.add(d.rel);

@@ -163,7 +163,7 @@ Proposed: **`--note` makes the entry durable unless `--ttl` is given explicitly.
 
 - `dream` reports notes whose `updated:` is older than 180 days (configurable in `amr.json`) as "review: still true?", listing the entries that point to them. It reports only; it never archives on age.
 - `applies_to` in the frontmatter lets an agent check the note against the versions it's running.
-- `amr note set` and `amr update` on the entry bump `updated:`.
+- `amr note set` bumps the note's `updated:`. (`amr update` on the entry does not, so a note whose rule was reworded can still appear under "notes to review" until its body is refreshed.)
 
 Rejected alternatives: following the entry's TTL (loses the reasoning after 30 days unless someone renews it), and a grace period for orphans (adds a second clock without fixing the first).
 

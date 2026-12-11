@@ -486,7 +486,9 @@ function applyFixes(home, cfg, report, flags) {
   const tidies = collectProposals(home, cfg, report, changed);
   assignIds(home, changed, touched);
   syncIndex(home, report, changed, touched);
-  if (report.notes) fixNotes(home, report.notes, changed, touched);
+  // Recomputed, not report.notes: dedupeAndExpire above may have renewed
+  // (recently used) or dropped entries, which changes what is orphaned.
+  fixNotes(home, noteHealth(home, cfg), changed, touched);
   if (flags.compact) compactAll(home, flags, changed, touched);
   return commitFixes(home, changed, touched, tidies);
 }

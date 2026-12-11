@@ -244,3 +244,18 @@ test('dream strips a pointer to a missing note and reports old notes without tou
   assert.doesNotMatch(memLine(home, id), /note:/);
   assert.equal(read(old), before);
 });
+
+test('dream --fix keeps the note of an expired entry it renews because it was recently used', () => {
+  const home = seeded();
+  const id = idOf(addWithNote(home, ['--ttl', '30']));
+  const mem = path.join(home, 'MEMORY.md');
+  fs.writeFileSync(mem, read(mem).replace(/expires: [0-9-]+/, 'expires: 2020-01-01'));
+  commitAll(home);
+  assert.equal(run(['used', id], { amrHome: home }).status, 0);
+  const d = run(['dream', '--fix'], { amrHome: home });
+  assert.equal(d.status, 0, d.stderr);
+  assert.match(d.stdout, /renewed 1 expired entry/);
+  assert.doesNotMatch(d.stdout, /archived \d+ orphan note/);
+  assert.match(read(noteFile(home)), /RSS climbing/);
+  assert.match(memLine(home, id), /note: notes\/trt/);
+});

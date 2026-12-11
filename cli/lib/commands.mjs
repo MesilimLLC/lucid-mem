@@ -38,6 +38,7 @@ import {
   saveConfig,
   today,
   withLock,
+  memoryFiles,
 } from './core.mjs';
 import { DEFAULT_BUDGET, bumpUsage, loadUsage, pickWithinBudget } from './rank.mjs';
 import { ID_RE, entryId, findById, newId, scanIds } from './ids.mjs';
@@ -65,19 +66,6 @@ const peerNameOf = (url) =>
   normName(
     path.basename(String(url).replace(/[\\/]+$/, '')).replace(/\.git$/i, '')
   ) || 'peer';
-
-function mdFilesUnder(home, absDir) {
-  const files = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.md'))
-        files.push(path.relative(home, p).replace(/\\/g, '/'));
-    }
-  })(absDir);
-  return files;
-}
 
 export function cmdEnsure() {
   const home = ensureRepo();
@@ -587,7 +575,7 @@ function archivePointerLines(home) {
   const adir = path.join(home, 'archive');
   if (!fs.existsSync(adir)) return [];
   let n = 0;
-  for (const rel of mdFilesUnder(home, adir)) n += liveBullets(fs.readFileSync(path.join(home, rel), 'utf8')).length;
+  for (const rel of memoryFiles(home, { archive: true }).filter((f) => f.startsWith('archive/'))) n += liveBullets(fs.readFileSync(path.join(home, rel), 'utf8')).length;
   if (!n) return [];
   return [
     '',
@@ -1019,17 +1007,9 @@ export function cmdUsed(ids) {
 
 export function cmdIndex() {
   const home = ensureRepo();
-  const files = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.git') continue;
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.md') && e.name !== 'MEMORY.md')
-        files.push(path.relative(home, p).replace(/\\/g, '/'));
-    }
-  })(home);
-  files.sort();
+  const files = memoryFiles(home, { archive: true, dreams: true }).filter(
+    (f) => f !== 'MEMORY.md'
+  );
   const mem = path.join(home, 'MEMORY.md');
   const lines = fs.readFileSync(mem, 'utf8').split(/\r?\n/);
   const idx = lines.findIndex((l) => /^##\s+Index/.test(l));

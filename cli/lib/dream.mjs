@@ -11,6 +11,7 @@ import {
   numFlag,
   withLock,
   isEntryLine,
+  memoryFiles,
 } from './core.mjs';
 import { backfillIds, entryId } from './ids.mjs';
 import { cmdTriage } from './triage.mjs';
@@ -78,19 +79,7 @@ const metaDate = (line) => {
   return dates.length ? dates[dates.length - 1] : null;
 };
 
-function mdFiles(home) {
-  const files = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.git') continue;
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.md'))
-        files.push(path.relative(home, p).replace(/\\/g, '/'));
-    }
-  })(home);
-  return files.sort();
-}
+const mdFiles = (home) => memoryFiles(home, { archive: true, dreams: true });
 
 // Files whose entries `amr context` injects: MEMORY.md plus projects/*.md.
 function injectableFiles(home) {

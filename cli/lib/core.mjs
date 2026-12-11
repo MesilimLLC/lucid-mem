@@ -335,6 +335,27 @@ export const STATE_TTL_DAYS = 2;
 export const addDays = (days, from = new Date()) =>
   new Date(from.getTime() + days * 864e5).toISOString().slice(0, 10);
 
+// Every memory file: each .md under home except .git/, notes/ and
+// archive/notes/ (long-form notes hold no entries), and, unless asked,
+// archive/ and dreams/. Forward-slash relative paths, sorted.
+export function memoryFiles(home, { archive = false, dreams = false } = {}) {
+  const files = [];
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === '.git') continue;
+      const p = path.join(dir, e.name);
+      const rel = path.relative(home, p).split(path.sep).join('/');
+      if (e.isDirectory()) {
+        if (rel === 'notes' || rel === 'archive/notes') continue;
+        if (rel === 'archive' && !archive) continue;
+        if (rel === 'dreams' && !dreams) continue;
+        walk(p);
+      } else if (e.name.endsWith('.md')) files.push(rel);
+    }
+  })(home);
+  return files.sort();
+}
+
 // A bullet that is only a [[link]] is an Index line, not an entry. An
 // entry may still mention [[path]] in its text (SPEC "Cross-links").
 export const isIndexLink = (l) => /^\s*-\s*\[\[[^\]]+\]\]\s*$/.test(l);

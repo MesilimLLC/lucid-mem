@@ -17,6 +17,7 @@ import {
   ttlDays,
   withLock,
   isEntryLine,
+  memoryFiles,
 } from './core.mjs';
 import { drainReflections } from './pending.mjs';
 
@@ -28,19 +29,8 @@ const META_ID = /\bid:\s*([0-9a-f]{4,8})\b/;
 
 export const entryId = (line) => (trailingMeta(line).match(META_ID) || [])[1] || null;
 
-function memFiles(home) {
-  const files = [];
-  (function walk(dir) {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.git') continue;
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.md'))
-        files.push(path.relative(home, p).split(path.sep).join('/'));
-    }
-  })(home);
-  return files;
-}
+// Ids stay unique repo-wide, so archive/ and dreams/ count too.
+const memFiles = (home) => memoryFiles(home, { archive: true, dreams: true });
 
 const isEntry = isEntryLine;
 

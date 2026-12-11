@@ -448,3 +448,17 @@ test('attaching to a tracked note does not commit unrelated edits to it', () => 
   assert.doesNotMatch(git(home, ['show', '--name-only', '--format=', 'HEAD']), /notes\/trt\.md/);
   assert.match(git(home, ['status', '--porcelain']), /notes\/trt\.md/);
 });
+
+test('add --note refuses a git-ignored note before writing anything', () => {
+  const home = seeded();
+  fs.writeFileSync(path.join(home, '.gitignore'), 'notes/\n');
+  git(home, ['add', '-A']);
+  commitAll(home);
+  const before = git(home, ['rev-parse', 'HEAD']);
+  const r = run(['add', 'rule whose note would be ignored by git', '--note', 'ign', '--body', '-'], { amrHome: home, input: BODY });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /git-ignored/);
+  assert.equal(git(home, ['rev-parse', 'HEAD']), before);
+  assert.equal(read(noteFile(home, 'ign')), null);
+  assert.doesNotMatch(read(path.join(home, 'MEMORY.md')), /would be ignored/);
+});

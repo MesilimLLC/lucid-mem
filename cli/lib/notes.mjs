@@ -202,6 +202,13 @@ export function prepareAddNote(home, flags) {
     return null;
   }
   checkSlug(flags.note);
+  // An ignored note can't be staged, so the entry would be committed (and pushed)
+  // without its note. Refuse before anything is written.
+  if (git(home, ['check-ignore', '-q', '--', noteRel(flags.note)]).code === 0) {
+    err(`${noteRel(flags.note)} is git-ignored, so it can't be committed; un-ignore notes/ to use this note`);
+    process.exitCode = 1;
+    return undefined;
+  }
   const body = readBody(flags);
   if (body !== null && !checkBody(body, flags)) return undefined;
   if (body === null && !readNote(home, flags.note)) {

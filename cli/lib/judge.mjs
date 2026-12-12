@@ -234,7 +234,11 @@ export function findBin(name) {
 
 function lookupBin(name) {
   const tool = process.platform === 'win32' ? 'where' : 'which';
-  const r = spawnSync(tool, [name], { encoding: 'utf8', timeout: 5000 });
+  const r = spawnSync(tool, [name], {
+    encoding: 'utf8',
+    timeout: 5000,
+    windowsHide: true,
+  });
   if (r.status !== 0) return null;
   const paths = r.stdout
     .split(/\r?\n/)
@@ -306,15 +310,18 @@ export function quoteWinArg(a) {
   return `"${s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
 }
 
-function spawnJudge(bin, args, opts) {
-  if (!/\.(cmd|bat)$/i.test(bin)) return spawnSync(bin, args, opts);
+export function spawnJudge(bin, args, opts) {
+  // Judges run from background memory daemons. On Windows a console child
+  // without this flag briefly opens a visible cmd/PowerShell window.
+  const hidden = { ...opts, windowsHide: true };
+  if (!/\.(cmd|bat)$/i.test(bin)) return spawnSync(bin, args, hidden);
   // A batch shim runs through cmd.exe. Node would re-quote each argv
   // entry (turning "C:\x\muse.cmd" into \"C:\x\muse.cmd\"), so build the
   // command line ourselves and pass it verbatim; /s strips the outer
   // quotes.
   const line = [bin, ...args].map(quoteWinArg).join(' ');
   return spawnSync('cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
-    ...opts,
+    ...hidden,
     windowsVerbatimArguments: true,
   });
 }

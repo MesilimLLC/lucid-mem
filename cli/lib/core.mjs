@@ -13,6 +13,9 @@ export function sh(cmd, args, opts = {}) {
     timeout: opts.timeout ?? 15000,
     cwd: opts.cwd,
     shell: false,
+    // Memory hooks and dream tasks run in the background; don't let every
+    // short git child briefly open a console window on Windows.
+    windowsHide: true,
   });
   return {
     code: r.status ?? -1,

@@ -145,7 +145,11 @@ export function corpusRows(home, now) {
 // ---- guards --------------------------------------------------------------
 
 const repoRoot = () => {
-  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' });
+  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], {
+    cwd: here,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
   return r.status === 0 ? path.resolve(r.stdout.trim()) : null;
 };
 
